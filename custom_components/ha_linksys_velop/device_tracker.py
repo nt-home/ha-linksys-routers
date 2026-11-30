@@ -55,9 +55,7 @@ class VelopTracker(CoordinatorEntity[VelopCoordinator], ScannerEntity):
         )
 
     def _client(self) -> Client | None:
-        return next(
-            (c for c in self.coordinator.data.clients if c.mac == self._mac), None
-        )
+        return self.coordinator.data.client_by_mac.get(self._mac)
 
     @callback
     def _handle_coordinator_update(self) -> None:

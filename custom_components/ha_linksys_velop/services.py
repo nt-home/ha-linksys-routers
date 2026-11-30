@@ -46,7 +46,7 @@ async def _async_reboot_node(call: ServiceCall) -> None:
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="unknown_node"
             )
-        await coordinator.async_reboot_node(serial)
+        await coordinator.async_reboot_node(serial, call.context)
 
 
 async def _async_refresh_now(call: ServiceCall) -> None:

@@ -8,6 +8,7 @@ from homeassistant.core import callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
+from .application.events import EventType
 from .const import DOMAIN
 from .coordinator import VelopCoordinator
 
@@ -17,6 +18,7 @@ if TYPE_CHECKING:
     from homeassistant.helpers.entity import Entity
     from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
+    from .application.events import VelopEvent
     from .coordinator import VelopConfigEntry
     from .domain.models import HubSnapshot, Node
 
@@ -68,5 +70,12 @@ def async_add_node_entities(
         known.update(n.serial for n in new)
         async_add_entities([e for n in new for e in factory(coordinator, n)])
 
+    @callback
+    def _forget(event: VelopEvent) -> None:
+        # A removed node loses its entities, so a node that returns needs new ones.
+        if event.type is EventType.NODE_REMOVED and event.node_serial:
+            known.discard(event.node_serial)
+
     _add_new()
     entry.async_on_unload(coordinator.async_add_listener(_add_new))
+    entry.async_on_unload(coordinator.async_subscribe_events(_forget))

@@ -304,19 +304,13 @@ async def test_fast_tolerates_unknown_actions(
     assert all(n.backhaul is None for n in snap.nodes)
 
 
-async def test_fast_devices_unknown_falls_back_to_primary(
+async def test_fast_devices_failure_is_not_an_empty_mesh(
     session: aiohttp.ClientSession, emulator: Emulator
 ) -> None:
-    """Without a device list the primary is synthesised from identity."""
+    """A failed device list fails the refresh instead of dropping every node."""
     emulator.unknown_actions.add(f"{JNAP_BASE}devicelist/GetDevices")
-    snap = await client_for(session, emulator).async_fetch_fast(IDENTITY)
-    assert len(snap.nodes) == 1
-    primary = snap.nodes[0]
-    assert primary.role is NodeRole.PRIMARY
-    assert primary.serial == PRIMARY_SERIAL
-    assert primary.device_id == PRIMARY_SERIAL
-    assert primary.name == "MX2000 5678"
-    assert (primary.online, primary.firmware, primary.hardware) == (True, "1.1.7", "1")
+    with pytest.raises(CannotConnectError):
+        await client_for(session, emulator).async_fetch_fast(IDENTITY)
 
 
 async def test_fast_missing_primary_prepended(
@@ -363,10 +357,10 @@ async def test_slow_auth_failure(
 
 
 async def test_fast_tolerates_misc_failures() -> None:
-    """Generic and not-primary failures are tolerated per action."""
+    """Generic failures of the optional actions are tolerated per action."""
     client, _ = fake(
         transaction=[
-            err("ErrorDeviceNotInMasterMode"),
+            ok(),
             err("_ErrorBoom"),
             err("X"),
             err("_ErrorUnknownAction"),

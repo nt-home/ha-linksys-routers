@@ -17,6 +17,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .application.events import (
+    NODE_SCOPED_EVENT_TYPES,
     EventDetector,
     EventType,
     VelopEvent,
@@ -49,12 +50,19 @@ from .domain.errors import (
     UnknownActionError,
     VelopError,
 )
-from .domain.models import HubIdentity, HubSnapshot, Node, NodeRole, SlowSnapshot
+from .domain.models import (
+    HubIdentity,
+    HubSnapshot,
+    NetworkMode,
+    Node,
+    NodeRole,
+    SlowSnapshot,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
-    from homeassistant.core import HomeAssistant
+    from homeassistant.core import Context, HomeAssistant
 
     from .domain.ports import HubPort
 
@@ -165,17 +173,24 @@ class VelopCoordinator(DataUpdateCoordinator[HubSnapshot]):
             self.hass, DOMAIN, f"{ISSUE_ACCOUNT_LOCKED}_{self.identity.serial}"
         )
         self.all_nodes = fast.nodes
+        clients = fast.clients
+        if fast.wan.mode is NetworkMode.UNKNOWN and self.data is not None:
+            # No client list is read when the mode is unknown: keep the last one
+            # instead of reporting every tracked client as away.
+            clients = self.data.clients
         snapshot = HubSnapshot(
             identity=self.identity,
             wan=fast.wan,
             nodes=self._filter_nodes(fast.nodes),
-            clients=fast.clients,
+            clients=clients,
             firmware=slow.firmware,
             stats=slow.stats,
             channel_scan_running=fast.channel_scan_running,
             speed_test=fast.speed_test,
         )
         excluded = {n.serial for n in fast.nodes} - {n.serial for n in snapshot.nodes}
+        # Publish first so automations that react to an event read the new data.
+        self.data = snapshot
         self._publish(snapshot, excluded)
         self._register_success(snapshot)
         return snapshot
@@ -277,7 +292,7 @@ class VelopCoordinator(DataUpdateCoordinator[HubSnapshot]):
             if stale is not None:
                 registry.async_update_device(stale.id, remove_config_entry_id=entry_id)
 
-    def _fire(self, event: VelopEvent) -> None:
+    def _fire(self, event: VelopEvent, context: Context | None = None) -> None:
         payload: dict[str, float | int | str] = {"type": event.type.value}
         if event.node_name:
             payload["node_name"] = event.node_name
@@ -291,24 +306,32 @@ class VelopCoordinator(DataUpdateCoordinator[HubSnapshot]):
             payload["client_mac"] = event.client_mac
         if event.data:
             payload.update(event.data)
-        # Client events belong to the node the client attached to or left.
-        owner = (
-            event.node_serial
-            if event.type in (EventType.CLIENT_JOINED, EventType.CLIENT_LEFT)
-            and event.node_serial
-            else self.identity.serial
-        )
-        registry = dr.async_get(self.hass)
-        device = registry.async_get_device_by_identifier(
-            (DOMAIN, owner), self.config_entry.entry_id
-        )
-        if device is not None:
-            payload["device_id"] = device.id
-        self.hass.bus.async_fire(EVENT_BUS_NAME, payload)
+        if device_id := self._device_id_for(event):
+            payload["device_id"] = device_id
+        self.hass.bus.async_fire(EVENT_BUS_NAME, payload, context=context)
         for listener in list(self._event_listeners):
             listener(event)
 
-    async def async_reboot_node(self, serial: str) -> None:
+    def _device_id_for(self, event: VelopEvent) -> str | None:
+        """Return the device an event belongs to: its node, else the hub.
+
+        This is what puts an entry on the right device's Activity card.
+        """
+        registry = dr.async_get(self.hass)
+        serials = [self.identity.serial]
+        if event.type in NODE_SCOPED_EVENT_TYPES and event.node_serial:
+            serials.insert(0, event.node_serial)
+        for serial in serials:
+            device = registry.async_get_device_by_identifier(
+                (DOMAIN, serial), self.config_entry.entry_id
+            )
+            if device is not None:
+                return device.id
+        return None
+
+    async def async_reboot_node(
+        self, serial: str, context: Context | None = None
+    ) -> None:
         """Reboot one node, ignoring repeats inside the cooldown window."""
         node = self.data.node_by_serial.get(serial)
         if node is None:
@@ -325,6 +348,7 @@ class VelopCoordinator(DataUpdateCoordinator[HubSnapshot]):
         try:
             await self.client.async_reboot(node)
         except InvalidAuthError as exc:
+            self._reboot_at.pop(serial, None)
             self.config_entry.async_start_reauth(self.hass)
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="invalid_auth"
@@ -334,6 +358,11 @@ class VelopCoordinator(DataUpdateCoordinator[HubSnapshot]):
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="reboot_failed"
             ) from exc
+        _LOGGER.info("Reboot requested for %s", node.name)
+        self._fire(
+            VelopEvent(EventType.NODE_REBOOT_REQUESTED, node.name, node.serial),
+            context,
+        )
 
     async def async_start_channel_scan(self) -> None:
         """Start Channel Finder unless the hub is already scanning."""

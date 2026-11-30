@@ -18,6 +18,7 @@ from custom_components.ha_linksys_velop.application.events import (
     stable_online_since,
 )
 from custom_components.ha_linksys_velop.domain.models import (
+    Backhaul,
     Client,
     FirmwareStatus,
     HubIdentity,
@@ -555,3 +556,72 @@ def test_stable_online_since() -> None:
     assert stable_online_since(t0, t0 + timedelta(seconds=3)) == t0
     later = t0 + timedelta(hours=1)
     assert stable_online_since(t0, later) == later
+
+
+def child(
+    serial: str,
+    *,
+    firmware: str | None = "1.0",
+    parent: str | None = "id-P",
+    kind: str | None = "Wired",
+    online: bool = True,
+) -> Node:
+    """Build a child node with firmware and an uplink."""
+    return replace(
+        node(serial, online=online),
+        firmware=firmware,
+        parent_device_id=parent,
+        backhaul=Backhaul(kind, None, None, None),
+    )
+
+
+def test_firmware_updated_event_reports_both_versions() -> None:
+    """A new installed version fires once; the first reading never does."""
+    det = EventDetector()
+    events = feed(
+        det,
+        snap((child("A"),)),
+        snap((child("A", firmware=None),)),
+        snap((child("A", firmware="1.1"),)),
+        snap((child("A", firmware="1.1"),)),
+    )
+    assert [e.type for e in events] == [EventType.NODE_FIRMWARE_UPDATED]
+    assert events[0].detail == "1.1"
+    assert events[0].data == {"previous_version": "1.0"}
+
+
+def test_backhaul_change_is_debounced_and_ignores_offline() -> None:
+    """A parent or link change fires after two reads; offline nodes are skipped."""
+    det = EventDetector()
+    assert feed(det, snap((child("A"),))) == []
+    assert feed(det, snap((child("A", kind="Wireless"),))) == []
+    events = feed(det, snap((child("A", kind="Wireless"),)))
+    assert [e.type for e in events] == [EventType.NODE_BACKHAUL_CHANGED]
+    assert events[0].data == {"connection_type": "Wireless"}
+    gone = child("A", parent=None, kind="Wired", online=False)
+    types = {e.type for e in feed(det, *[snap((gone,))] * 3)}
+    assert EventType.NODE_BACKHAUL_CHANGED not in types
+    back = child("A", kind="Wireless")
+    types = {e.type for e in feed(det, snap((back,)), snap((back,)))}
+    assert EventType.NODE_BACKHAUL_CHANGED not in types
+
+
+def test_backhaul_change_names_the_new_parent() -> None:
+    """The event carries the parent's name when the parent is a known node."""
+    det = EventDetector()
+    parent = replace(node("P", name="Hall"), role=NodeRole.PRIMARY)
+    parent = replace(parent, device_id="id-Q")
+    feed(det, snap((parent, child("A"))))
+    moved = child("A", parent="id-Q")
+    events = feed(det, snap((parent, moved)), snap((parent, moved)))
+    assert events[0].data == {"connection_type": "Wired", "parent_name": "Hall"}
+
+
+def test_node_scoped_types_are_hub_event_types() -> None:
+    """New types are announced by the hub event entity."""
+    for kind in (
+        EventType.NODE_REBOOT_REQUESTED,
+        EventType.NODE_BACKHAUL_CHANGED,
+        EventType.NODE_FIRMWARE_UPDATED,
+    ):
+        assert kind.value in HUB_EVENT_TYPES

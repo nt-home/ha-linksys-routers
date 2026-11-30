@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from unittest.mock import patch
+
 import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import Event, HomeAssistant
@@ -19,6 +21,8 @@ from custom_components.ha_linksys_velop.const import (
     OPT_TRACKED_CLIENTS,
 )
 from custom_components.ha_linksys_velop.coordinator import VelopCoordinator
+from custom_components.ha_linksys_velop.domain.errors import InvalidAuthError
+from custom_components.ha_linksys_velop.domain.models import NetworkMode
 from custom_components.ha_linksys_velop.sensor import _sentence
 from tests.emulator.server import (
     PRIMARY_SERIAL,
@@ -1152,3 +1156,60 @@ async def test_online_since_sensor_and_reboot_event(
     assert coordinator.data.stats.online_since > boot
     assert [e.data["type"] for e in events] == ["node_rebooted"]
     assert hass.states.get(entity_id).state != first.state
+
+
+async def test_node_entities_return_after_removal(
+    hass: HomeAssistant, mock_entry: MockConfigEntry, emulator: Emulator
+) -> None:
+    """A node that leaves and later returns gets its entities again."""
+    coordinator = await _setup(hass, mock_entry)
+    garage = node_device("node-4", "12K10M44444444", "Slave", "Garage", parent="node-1")
+    emulator.devices.append(garage)
+    await _refresh(hass, coordinator)
+    assert hass.states.get("button.garage_reboot") is not None
+    emulator.devices = [d for d in emulator.devices if d["deviceID"] != "node-4"]
+    await _refresh(hass, coordinator, 3)
+    assert hass.states.get("button.garage_reboot") is None
+    emulator.devices.append(garage)
+    await _refresh(hass, coordinator)
+    assert hass.states.get("button.garage_reboot") is not None
+
+
+async def test_reboot_cooldown_released_on_auth_failure(
+    hass: HomeAssistant, mock_entry: MockConfigEntry
+) -> None:
+    """A rejected password must not block the retry after re-authentication."""
+    coordinator = await _setup(hass, mock_entry)
+    with (
+        patch.object(coordinator.client, "async_reboot", side_effect=InvalidAuthError),
+        pytest.raises(HomeAssistantError),
+    ):
+        await coordinator.async_reboot_node(PRIMARY_SERIAL)
+    assert PRIMARY_SERIAL not in coordinator._reboot_at
+
+
+async def test_unknown_mode_keeps_last_clients(
+    hass: HomeAssistant, mock_entry: MockConfigEntry, emulator: Emulator
+) -> None:
+    """A failed WAN read must not report every client as gone."""
+    coordinator = await _setup(hass, mock_entry)
+    before = coordinator.data.clients
+    assert before
+    emulator.unknown_actions.add("http://linksys.com/jnap/router/GetWANStatus")
+    await _refresh(hass, coordinator)
+    assert coordinator.data.mode is NetworkMode.UNKNOWN
+    assert coordinator.data.clients == before
+
+
+async def test_events_see_the_new_snapshot(
+    hass: HomeAssistant, mock_entry: MockConfigEntry, emulator: Emulator
+) -> None:
+    """Listeners of an event read the data that caused it."""
+    coordinator = await _setup(hass, mock_entry)
+    seen: list[bool | None] = []
+    hass.bus.async_listen(
+        EVENT_BUS_NAME, lambda _e: seen.append(coordinator.data.wan.connected)
+    )
+    emulator.wan_status = "Disconnected"
+    await _refresh(hass, coordinator, 2)
+    assert seen == [False]

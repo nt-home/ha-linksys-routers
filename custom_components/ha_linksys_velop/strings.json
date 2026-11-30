@@ -206,7 +206,10 @@
               "channel_scan_completed": "Channel scan completed",
               "speed_test_started": "Speed check started",
               "speed_test_completed": "Speed check completed",
-              "speed_test_failed": "Speed check failed"
+              "speed_test_failed": "Speed check failed",
+              "node_reboot_requested": "Node restart requested",
+              "node_backhaul_changed": "Node connection changed",
+              "node_firmware_updated": "Node firmware updated"
             }
           }
         }

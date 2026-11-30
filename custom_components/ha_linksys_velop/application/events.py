@@ -7,7 +7,7 @@ from datetime import timedelta
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from ..domain.models import NetworkMode
+from ..domain.models import NetworkMode, NodeRole
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -51,7 +51,26 @@ class EventType(StrEnum):
     SPEED_TEST_STARTED = "speed_test_started"
     SPEED_TEST_COMPLETED = "speed_test_completed"
     SPEED_TEST_FAILED = "speed_test_failed"
+    NODE_REBOOT_REQUESTED = "node_reboot_requested"
+    NODE_BACKHAUL_CHANGED = "node_backhaul_changed"
+    NODE_FIRMWARE_UPDATED = "node_firmware_updated"
 
+
+# Events about one node belong on that node's device page (Activity card).
+NODE_SCOPED_EVENT_TYPES: frozenset[EventType] = frozenset(
+    {
+        EventType.NODE_ONLINE,
+        EventType.NODE_OFFLINE,
+        EventType.NODE_REBOOTED,
+        EventType.NODE_REBOOT_REQUESTED,
+        EventType.NODE_ADDED,
+        EventType.NODE_BACKHAUL_CHANGED,
+        EventType.NODE_FIRMWARE_UPDATED,
+        EventType.FIRMWARE_UPDATE_AVAILABLE,
+        EventType.CLIENT_JOINED,
+        EventType.CLIENT_LEFT,
+    }
+)
 
 CLIENT_EVENT_TYPES: list[str] = [
     EventType.CLIENT_JOINED.value,
@@ -132,6 +151,8 @@ class EventDetector:
         self._known: set[str] = set()
         self._absent: dict[str, int] = {}
         self._firmware: dict[str, str | None] = {}
+        self._installed: dict[str, str] = {}
+        self._uplink: dict[str, _Debounced[tuple[str | None, str | None]]] = {}
         self._scan_running: bool | None = None
         self._speed_running: bool | None = None
         self._speed_id: int | None = None
@@ -145,6 +166,8 @@ class EventDetector:
         self._reboot_events(snapshot, events)
         removed = self._node_events(snapshot, events)
         self._firmware_events(snapshot, events)
+        self._installed_events(snapshot, events)
+        self._uplink_events(snapshot, events)
         self._activity_events(snapshot, events)
         if self._track_clients:
             self._client_events(snapshot, events)
@@ -221,6 +244,8 @@ class EventDetector:
             self._absent.pop(serial, None)
             self._online.pop(serial, None)
             self._firmware.pop(serial, None)
+            self._installed.pop(serial, None)
+            self._uplink.pop(serial, None)
         return removed
 
     def _firmware_events(self, snapshot: HubSnapshot, events: list[VelopEvent]) -> None:
@@ -243,6 +268,60 @@ class EventDetector:
                     )
                 )
             self._firmware[node.serial] = version
+
+    def _installed_events(
+        self, snapshot: HubSnapshot, events: list[VelopEvent]
+    ) -> None:
+        """Emit an event when a node reports a new installed firmware version."""
+        for node in snapshot.nodes:
+            version = node.firmware
+            if not version:
+                continue
+            previous = self._installed.get(node.serial)
+            if self._baseline and previous is not None and version != previous:
+                events.append(
+                    VelopEvent(
+                        EventType.NODE_FIRMWARE_UPDATED,
+                        node.name,
+                        node.serial,
+                        version,
+                        data={"previous_version": previous},
+                    )
+                )
+            self._installed[node.serial] = version
+
+    def _uplink_events(self, snapshot: HubSnapshot, events: list[VelopEvent]) -> None:
+        """Emit an event when a child node moves to another parent or link type."""
+        names = {n.device_id: n.name for n in snapshot.nodes}
+        for node in snapshot.nodes:
+            # An offline node has no uplink to compare, so wait for it to return.
+            if (
+                node.role is not NodeRole.CHILD
+                or node.backhaul is None
+                or not node.online
+                or node.parent_device_id is None
+            ):
+                continue
+            kind = node.backhaul.connection_type
+            tracker = self._uplink.setdefault(
+                node.serial, _Debounced[tuple[str | None, str | None]](self._debounce)
+            )
+            if not tracker.observe((node.parent_device_id, kind)):
+                continue
+            data: dict[str, float | int | str] = {}
+            if kind:
+                data["connection_type"] = kind
+            parent = names.get(node.parent_device_id or "")
+            if parent:
+                data["parent_name"] = parent
+            events.append(
+                VelopEvent(
+                    EventType.NODE_BACKHAUL_CHANGED,
+                    node.name,
+                    node.serial,
+                    data=data,
+                )
+            )
 
     def _activity_events(self, snapshot: HubSnapshot, events: list[VelopEvent]) -> None:
         """Emit start/finish events for Channel Finder and the speed check.
