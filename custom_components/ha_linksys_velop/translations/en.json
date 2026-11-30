@@ -195,6 +195,8 @@
               "wan_disconnected": "WAN disconnected",
               "node_online": "Node online",
               "node_offline": "Node offline",
+              "node_rebooted": "Node rebooted",
+              "wan_ip_changed": "WAN IP changed",
               "node_added": "Node added",
               "node_removed": "Node removed",
               "firmware_update_available": "Firmware update available",
@@ -244,6 +246,9 @@
       },
       "clients_total": {
         "name": "Network clients"
+      },
+      "online_since": {
+        "name": "Online since"
       },
       "cpu_load": {
         "name": "Mesh CPU load"

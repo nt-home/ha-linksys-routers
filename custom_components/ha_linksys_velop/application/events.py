@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import timedelta
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
@@ -10,11 +11,23 @@ from ..domain.models import NetworkMode
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
+    from datetime import datetime
 
     from ..domain.models import HubSnapshot, SpeedTestResult
 
 DEBOUNCE_REFRESHES = 2
 ABSENT_LIMIT = 3
+# Uptime is sampled with request latency; a shift below this is jitter.
+ONLINE_SINCE_TOLERANCE = timedelta(seconds=120)
+
+
+def stable_online_since(
+    previous: datetime | None, current: datetime | None
+) -> datetime | None:
+    """Keep the previous boot time while the new one only differs by jitter."""
+    if previous is None or current is None:
+        return current
+    return previous if abs(current - previous) <= ONLINE_SINCE_TOLERANCE else current
 
 
 class EventType(StrEnum):
@@ -24,6 +37,8 @@ class EventType(StrEnum):
     WAN_DISCONNECTED = "wan_disconnected"
     NODE_ONLINE = "node_online"
     NODE_OFFLINE = "node_offline"
+    NODE_REBOOTED = "node_rebooted"
+    WAN_IP_CHANGED = "wan_ip_changed"
     NODE_ADDED = "node_added"
     NODE_REMOVED = "node_removed"
     FIRMWARE_UPDATE_AVAILABLE = "firmware_update_available"
@@ -112,6 +127,8 @@ class EventDetector:
         self._wan = _Debounced[bool](debounce)
         self._mode = _Debounced[NetworkMode](debounce)
         self._online: dict[str, _Debounced[bool]] = {}
+        self._wan_ip: str | None = None
+        self._boot: datetime | None = None
         self._known: set[str] = set()
         self._absent: dict[str, int] = {}
         self._firmware: dict[str, str | None] = {}
@@ -123,7 +140,9 @@ class EventDetector:
         """Return detected events and serials that should be removed."""
         events: list[VelopEvent] = []
         self._wan_events(snapshot, events)
+        self._wan_ip_events(snapshot, events)
         self._mode_events(snapshot, events)
+        self._reboot_events(snapshot, events)
         removed = self._node_events(snapshot, events)
         self._firmware_events(snapshot, events)
         self._activity_events(snapshot, events)
@@ -139,6 +158,36 @@ class EventDetector:
         if self._wan.observe(connected):
             kind = EventType.WAN_CONNECTED if connected else EventType.WAN_DISCONNECTED
             events.append(VelopEvent(kind))
+
+    def _wan_ip_events(self, snapshot: HubSnapshot, events: list[VelopEvent]) -> None:
+        address = snapshot.wan.ip_address
+        if address is None:
+            return
+        if self._baseline and self._wan_ip is not None and address != self._wan_ip:
+            events.append(VelopEvent(EventType.WAN_IP_CHANGED, detail=address))
+        self._wan_ip = address
+
+    def _reboot_events(self, snapshot: HubSnapshot, events: list[VelopEvent]) -> None:
+        """Detect a restart of the primary node from its boot time moving later."""
+        boot = snapshot.stats.online_since
+        if boot is None:
+            return
+        previous = self._boot
+        if (
+            self._baseline
+            and previous is not None
+            and boot - previous > ONLINE_SINCE_TOLERANCE
+        ):
+            primary = snapshot.primary
+            events.append(
+                VelopEvent(
+                    EventType.NODE_REBOOTED,
+                    primary.name if primary else None,
+                    primary.serial if primary else None,
+                    detail=boot.isoformat(),
+                )
+            )
+        self._boot = boot
 
     def _mode_events(self, snapshot: HubSnapshot, events: list[VelopEvent]) -> None:
         if snapshot.mode is NetworkMode.UNKNOWN:

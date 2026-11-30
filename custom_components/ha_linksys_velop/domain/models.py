@@ -107,6 +107,7 @@ class SystemStats:
 
     cpu_load: float | None = None
     memory_load: float | None = None
+    online_since: datetime | None = None
 
 
 SPEED_TEST_SUCCESS = "Success"

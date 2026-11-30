@@ -42,6 +42,9 @@
       "parent_node": {
         "default": "mdi:family-tree"
       },
+      "online_since": {
+        "default": "mdi:clock-start"
+      },
       "cpu_load": {
         "default": "mdi:cpu-64-bit"
       },

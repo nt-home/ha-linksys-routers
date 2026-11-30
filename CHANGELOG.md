@@ -4,6 +4,22 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-11-30
+
+### Added
+
+- Hub **Online since** diagnostic timestamp sensor, worked out from the router's `uptimeSeconds` and shown by Home Assistant as a relative time that moves through seconds, minutes, hours, days, weeks, months and years
+- `node_rebooted` event, fired when the primary node's boot time moves later
+- `wan_ip_changed` event, fired when the WAN or bridge IP address changes, with the new address in `detail`
+- Boot time stabilization that ignores shifts under 2 minutes between refreshes
+- Tests for the uptime mapping, boot time stabilization, the new events and the sensor
+
+### Changed
+
+- Read `uptimeSeconds` from `diagnostics/GetSystemStats` on the slow refresh
+- Bump the integration version to 1.1.0
+- Document the new sensor and events in the README
+
 ## [1.0.0] - 2026-11-27
 
 First stable release.
@@ -128,6 +144,7 @@ First stable release.
 - Reject IPv4-mapped IPv6 loopback and metadata addresses (for example `::ffff:127.0.0.1`) as hub hosts
 
 ## [0.1.0] - 2026-11-26
+
 ### Added
 
 - First implementation: guided setup (host, port, SSL, admin password), node picker with areas, reconfigure, reauth and options flows.
@@ -135,7 +152,8 @@ First stable release.
 - `reboot_node` and `refresh_now` actions, redacted diagnostics, repair issue for locked admin accounts.
 - Emulated JNAP router test harness (router mode, bridge mode, self-signed HTTPS, failure modes).
 
-[Unreleased]: https://github.com/nt-home/ha-linksys-velop/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/nt-home/ha-linksys-velop/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/nt-home/ha-linksys-velop/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/nt-home/ha-linksys-velop/compare/v0.5.1...v1.0.0
 [0.5.1]: https://github.com/nt-home/ha-linksys-velop/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/nt-home/ha-linksys-velop/compare/v0.4.0...v0.5.0

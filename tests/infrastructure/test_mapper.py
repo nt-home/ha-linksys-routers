@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -801,3 +802,16 @@ def test_node_ipv6_address() -> None:
     )
     assert nodes[0].ipv6_address == "2001:db8::1"
     assert nodes[1].ipv6_address is None
+
+
+def test_stats_online_since() -> None:
+    """Uptime seconds become a boot timestamp anchored at ``now``."""
+    now = datetime(2026, 11, 30, 12, 0, tzinfo=UTC)
+    stats = mapper.map_stats({"uptimeSeconds": 86400}, now)
+    assert stats.online_since == datetime(2026, 11, 29, 12, 0, tzinfo=UTC)
+
+
+@pytest.mark.parametrize("raw", [None, "x", -5, True, []])
+def test_stats_online_since_invalid(raw: Any) -> None:
+    """Missing or invalid uptime leaves the boot time unknown."""
+    assert mapper.map_stats({"uptimeSeconds": raw}).online_since is None

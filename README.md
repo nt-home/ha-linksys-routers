@@ -1,5 +1,6 @@
 # Linksys Velop for Home Assistant
-![Language](https://img.shields.io/badge/language-Python-blue) ![Version](https://img.shields.io/badge/version-1.0.0-informational) ![License](https://img.shields.io/badge/license-MIT-green) ![Build](https://img.shields.io/github/actions/workflow/status/nt-home/ha-linksys-velop/ci.yml)
+
+![Language](https://img.shields.io/badge/language-Python-blue) ![Version](https://img.shields.io/badge/version-1.1.0-informational) ![License](https://img.shields.io/badge/license-MIT-green) ![Build](https://img.shields.io/github/actions/workflow/status/nt-home/ha-linksys-velop/ci.yml)
 
 Local control of a Linksys Velop MX-series mesh (built for the MX2000 / Atlas 6, compatible with other MX models) over the JNAP HTTP API. No cloud. Not affiliated with Linksys.
 
@@ -29,19 +30,21 @@ Local control of a Linksys Velop MX-series mesh (built for the MX2000 / Atlas 6,
 - **Check speed** button: runs the router's built-in internet speed check (the app's **Speed Check**) and shows the finished result as diagnostic sensors.
 - Channel scan and speed check start and finish events for automations, including runs started from the Linksys app. While one runs, the status refresh speeds up to 5 s so its end is seen quickly. If the router stops answering while it works, Home Assistant keeps the last data for up to 5 minutes instead of marking entities unavailable.
 - Each node shows **IPv4** and **IPv6** address sensors (the IPv6 one only when the router reports an address) and a **Mesh parent node** sensor. The router leaves the parent empty for mesh nodes, so the parent is worked out from the backhaul uplink address, falling back to the primary node.
+- Hub **Online since** diagnostic sensor: a timestamp of when the primary node last started, worked out from the router's uptime (`uptimeSeconds` from `diagnostics/GetSystemStats`). Home Assistant shows it as a relative time ("2 days ago") that moves on its own through seconds, minutes, hours, days, weeks, months and years. The router reports uptime only for the primary node, so child nodes have no such sensor. The value is read on the slow refresh, and shifts under 2 minutes are ignored so it stays steady.
+- **Node rebooted** and **WAN IP changed** events for automations, in addition to the node online/offline events.
 - Status values (for example **Connected**, **Wired**, **Wireless**) are shown in sentence case in every entity.
 - The firmware entity uses the standard icon, like the other entities.
 - Entity names set their order on the device page, which sorts by name: **Firmware** and **Firmware version** first, then operating information (**Internet**, **Mesh ...**), then addresses and results (**Network ...**, **Speed check ...**), and controls last (**Check speed**, **Find channels**, **Reboot**).
 - Two refresh tiers: fast (default 60 s: WAN, nodes, backhaul, clients) and slow (default 30 min: firmware, statistics), with back-off while the router is unreachable.
 
-| Platform         | Entities                                                                                                                                                                                                              |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sensor`         | Internet status, WAN IP address (disabled), mesh operating mode, firmware version, mesh nodes, network clients (router mode); per node: network clients (Wi-Fi only in bridge mode), IPv4 and IPv6 address, mesh backhaul type/speed, signal (disabled), mesh parent node; mesh CPU and memory load (disabled); hub diagnostics: speed check download, upload, ping, last run and result (disabled) |
-| `binary_sensor`  | Internet (hub), connectivity (each child node); hub diagnostics: mesh channel scan running, speed check running                                                                                                            |
-| `button`         | Reboot (hub and each child node); Find channels and Check speed (hub)                                                                                                                                           |
-| `update`         | Firmware status per node (read-only)                                                                                                                                                                                  |
-| `event`          | Hub events (including channel scan and speed check); per node client activity when client events are enabled (see API Reference)                                                                                                                               |
-| `device_tracker` | Only for clients you select in the options (or all, disabled by default)                                                                                                                                              |
+| Platform         | Entities                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sensor`         | Internet status, WAN IP address (disabled), mesh operating mode, firmware version, mesh nodes, network clients (router mode); per node: network clients (Wi-Fi only in bridge mode), IPv4 and IPv6 address, mesh backhaul type/speed, signal (disabled), mesh parent node; mesh CPU and memory load (disabled); hub diagnostics: online since, speed check download, upload, ping, last run and result (disabled) |
+| `binary_sensor`  | Internet (hub), connectivity (each child node); hub diagnostics: mesh channel scan running, speed check running                                                                                                                                                                                                                                                                                                   |
+| `button`         | Reboot (hub and each child node); Find channels and Check speed (hub)                                                                                                                                                                                                                                                                                                                                             |
+| `update`         | Firmware status per node (read-only)                                                                                                                                                                                                                                                                                                                                                                              |
+| `event`          | Hub events (including channel scan and speed check); per node client activity when client events are enabled (see API Reference)                                                                                                                                                                                                                                                                                  |
+| `device_tracker` | Only for clients you select in the options (or all, disabled by default)                                                                                                                                                                                                                                                                                                                                          |
 
 ## Prerequisites
 
@@ -51,7 +54,7 @@ Local control of a Linksys Velop MX-series mesh (built for the MX2000 / Atlas 6,
 
 ## Installation
 
-Home Assistant 2026.11+: open **Settings → Marketplace → Add from link**, enter this repository, then select **Install**. Older versions: add it as a HACS custom repository with category *Integration*.
+Home Assistant 2026.11+: open **Settings → Marketplace → Add from link**, enter this repository, then select **Install**. Older versions: add it as a HACS custom repository with category _Integration_.
 
 For development, install the tooling:
 
@@ -75,17 +78,22 @@ Add the integration from **Settings → Devices & services**. Configuration file
 
 Home Assistant actions: `ha_linksys_velop.reboot_node` (device target, Home Assistant administrators only) and `ha_linksys_velop.refresh_now`.
 
-The hub **Network events** entity and the bus event `ha_linksys_velop_event` fire for `wan_connected`, `wan_disconnected`, `node_online`, `node_offline`, `node_added`, `node_removed`, `firmware_update_available`, `mode_changed` and `authentication_failed`. A transition must be seen in two consecutive refreshes, and nothing fires for the state at startup.
+The hub **Network events** entity and the bus event `ha_linksys_velop_event` fire for `wan_connected`, `wan_disconnected`, `node_online`, `node_offline`, `node_added`, `node_removed`, `firmware_update_available`, `mode_changed`, `authentication_failed`, `node_rebooted` and `wan_ip_changed`. A transition must be seen in two consecutive refreshes, and nothing fires for the state at startup.
 
 The same **Network events** entity and bus event also fire the router activity events below. Nothing fires for a run already in progress at startup.
 
-| Event type               | When                                             | Extra fields                                    |
-| ------------------------ | ------------------------------------------------ | ----------------------------------------------- |
-| `channel_scan_started`   | Channel Finder starts (from Home Assistant or the app) | none                                      |
-| `channel_scan_completed` | Channel Finder finishes                          | none                                            |
-| `speed_test_started`     | A speed check starts                             | none                                            |
-| `speed_test_completed`   | A speed check finishes with a result             | `download_mbps`, `upload_mbps`, `latency_ms`    |
-| `speed_test_failed`      | A speed check ends without a result              | `detail` (the router's exit code)               |
+| Event type               | When                                                   | Extra fields                                 |
+| ------------------------ | ------------------------------------------------------ | -------------------------------------------- |
+| `channel_scan_started`   | Channel Finder starts (from Home Assistant or the app) | none                                         |
+| `channel_scan_completed` | Channel Finder finishes                                | none                                         |
+| `speed_test_started`     | A speed check starts                                   | none                                         |
+| `speed_test_completed`   | A speed check finishes with a result                   | `download_mbps`, `upload_mbps`, `latency_ms` |
+| `speed_test_failed`      | A speed check ends without a result                    | `detail` (the router's exit code)            |
+
+| Event type       | When                                                                             | Extra fields                                         |
+| ---------------- | -------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| `node_rebooted`  | The primary node restarted (its boot time moved later, seen on the slow refresh) | `node_name`, `node_serial`, `detail` (new boot time) |
+| `wan_ip_changed` | The WAN (or bridge) IP address changed                                           | `detail` (the new address)                           |
 
 Pressing a button while the same activity runs, or on firmware without the feature, raises an error in Home Assistant instead of starting it.
 
@@ -107,6 +115,23 @@ automation:
             Speed check: {{ trigger.to_state.attributes.download_mbps }} Mbps down,
             {{ trigger.to_state.attributes.upload_mbps }} Mbps up,
             {{ trigger.to_state.attributes.latency_ms }} ms ping
+```
+
+Example: notify when the router restarts:
+
+```yaml
+automation:
+  - alias: Velop restarted
+    triggers:
+      - trigger: state
+        entity_id: event.living_room_events
+    conditions:
+      - condition: template
+        value_template: "{{ trigger.to_state.attributes.event_type == 'node_rebooted' }}"
+    actions:
+      - action: notify.notify
+        data:
+          message: "{{ trigger.to_state.attributes.node_name }} restarted"
 ```
 
 Example: run a speed check every night at 03:00:
