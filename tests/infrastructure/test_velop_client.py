@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncGenerator, Mapping, Sequence
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import aiohttp
@@ -406,6 +407,9 @@ async def test_slow(session: aiohttp.ClientSession, emulator: Emulator) -> None:
     assert snap.firmware["node-2"].available_version == "1.2.0"
     assert snap.stats.cpu_load == 12.5
     assert snap.stats.memory_load == 40.0
+    assert snap.stats.online_since is not None
+    age = datetime.now(UTC) - snap.stats.online_since
+    assert timedelta(seconds=3590) < age < timedelta(seconds=3700)
 
 
 async def test_slow_tolerates_unknown_actions(

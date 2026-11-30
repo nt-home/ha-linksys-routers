@@ -1128,3 +1128,27 @@ async def test_entity_names_sort_in_priority_order(
             key=str.casefold,
         )
         assert controls[-1] == "Reboot"
+
+
+async def test_online_since_sensor_and_reboot_event(
+    hass: HomeAssistant, mock_entry: MockConfigEntry, emulator: Emulator
+) -> None:
+    """Online since is a stable timestamp; a restart fires one reboot event."""
+    events = _capture(hass)
+    coordinator = await _setup(hass, mock_entry)
+    entity_id = "sensor.living_room_online_since"
+    first = hass.states.get(entity_id)
+    assert first is not None
+    assert first.attributes["device_class"] == "timestamp"
+    boot = coordinator.data.stats.online_since
+    assert boot is not None
+    coordinator._slow_at = None  # jitter only: the boot time must not move
+    await _refresh(hass, coordinator)
+    assert coordinator.data.stats.online_since == boot
+    assert events == []
+    emulator.uptime_seconds = 10  # the router restarted
+    coordinator._slow_at = None
+    await _refresh(hass, coordinator)
+    assert coordinator.data.stats.online_since > boot
+    assert [e.data["type"] for e in events] == ["node_rebooted"]
+    assert hass.states.get(entity_id).state != first.state

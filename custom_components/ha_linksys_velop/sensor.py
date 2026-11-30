@@ -108,6 +108,14 @@ HUB_SENSORS: tuple[VelopSensorDescription, ...] = (
         exists_fn=lambda _n, s: s.mode is NetworkMode.ROUTER,
     ),
     VelopSensorDescription(
+        key="online_since",
+        translation_key="online_since",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda _n, s: s.stats.online_since,
+        exists_fn=lambda _n, s: s.stats.online_since is not None,
+    ),
+    VelopSensorDescription(
         key="cpu_load",
         translation_key="cpu_load",
         native_unit_of_measurement=PERCENTAGE,

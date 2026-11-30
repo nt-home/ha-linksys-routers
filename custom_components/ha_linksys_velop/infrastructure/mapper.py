@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from ..domain.models import (
@@ -343,11 +343,16 @@ def map_firmware(output: Mapping[str, Any]) -> dict[str, FirmwareStatus]:
     return result
 
 
-def map_stats(output: Mapping[str, Any]) -> SystemStats:
-    """Map diagnostics/GetSystemStats."""
+def map_stats(output: Mapping[str, Any], now: datetime | None = None) -> SystemStats:
+    """Map diagnostics/GetSystemStats; ``now`` anchors ``uptimeSeconds``."""
+    uptime = _num(output.get("uptimeSeconds"))
+    online_since = None
+    if uptime is not None and uptime >= 0:
+        online_since = (now or datetime.now(UTC)) - timedelta(seconds=uptime)
     return SystemStats(
         cpu_load=_num(output.get("CPULoad")),
         memory_load=_num(output.get("MemoryLoad")),
+        online_since=online_since,
     )
 
 

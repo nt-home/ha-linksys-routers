@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import random
 import time
+from dataclasses import replace
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
@@ -15,7 +16,12 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .application.events import EventDetector, EventType, VelopEvent
+from .application.events import (
+    EventDetector,
+    EventType,
+    VelopEvent,
+    stable_online_since,
+)
 from .const import (
     ACTIVE_GRACE_SECONDS,
     ACTIVE_POLL_SECONDS,
@@ -181,7 +187,16 @@ class VelopCoordinator(DataUpdateCoordinator[HubSnapshot]):
             or self._slow_at is None
             or now - self._slow_at >= self._slow_seconds
         ):
-            self._slow = await self.client.async_fetch_slow(self.identity)
+            fresh = await self.client.async_fetch_slow(self.identity)
+            if self._slow is not None:
+                kept = stable_online_since(
+                    self._slow.stats.online_since, fresh.stats.online_since
+                )
+                if kept != fresh.stats.online_since:
+                    fresh = replace(
+                        fresh, stats=replace(fresh.stats, online_since=kept)
+                    )
+            self._slow = fresh
             self._slow_at = now
         return self._slow
 

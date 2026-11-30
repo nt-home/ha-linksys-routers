@@ -78,6 +78,7 @@ class Emulator:
     devices: list[dict[str, Any]] = field(default_factory=list)
     backhaul: list[dict[str, Any]] = field(default_factory=list)
     firmware: list[dict[str, Any]] = field(default_factory=list)
+    uptime_seconds: int = 3600
     wireless: list[dict[str, Any]] = field(default_factory=list)
     locked: bool = False
     mode: str = "master"
@@ -201,7 +202,14 @@ class Emulator:
         return {"result": "OK", "output": {"firmwareUpdateStatus": self.firmware}}
 
     def _a_diagnostics_GetSystemStats(self) -> dict[str, Any]:
-        return {"result": "OK", "output": {"CPULoad": "12.5", "MemoryLoad": "40"}}
+        return {
+            "result": "OK",
+            "output": {
+                "CPULoad": "12.5",
+                "MemoryLoad": "40",
+                "uptimeSeconds": self.uptime_seconds,
+            },
+        }
 
     def _a_core_Reboot(self) -> dict[str, Any]:
         self.reboots.append({"action": "core/Reboot"})

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from types import MappingProxyType
 
 from custom_components.ha_linksys_velop.application.events import (
@@ -13,6 +15,7 @@ from custom_components.ha_linksys_velop.application.events import (
     EventType,
     VelopEvent,
     _Debounced,
+    stable_online_since,
 )
 from custom_components.ha_linksys_velop.domain.models import (
     Client,
@@ -496,3 +499,59 @@ def test_speed_test_unsupported_is_silent() -> None:
     """No speed state means nothing to report."""
     det = EventDetector()
     assert feed(det, act(speed=None), act(speed=None)) == []
+
+
+def _snap_with(
+    boot: datetime | None = None, ip: str | None = None, *, nodes: bool = True
+) -> HubSnapshot:
+    primary = replace(node("A"), role=NodeRole.PRIMARY)
+    base = snap((primary,) if nodes else ())
+    return replace(
+        base,
+        wan=WanStatus(True, None, None, ip, NetworkMode.ROUTER),
+        stats=SystemStats(online_since=boot),
+    )
+
+
+def test_reboot_detected_when_boot_time_moves_later() -> None:
+    """A later boot time means the primary restarted; jitter does not count."""
+    t0 = datetime(2026, 11, 30, 8, 0, tzinfo=UTC)
+    det = EventDetector()
+    events = feed(
+        det,
+        _snap_with(t0),
+        _snap_with(t0 + timedelta(seconds=30)),  # jitter
+        _snap_with(t0 + timedelta(hours=2)),  # reboot
+        _snap_with(t0 + timedelta(hours=2, seconds=5)),
+    )
+    assert types(events) == [EventType.NODE_REBOOTED]
+    assert events[0].node_serial == "A"
+
+
+def test_reboot_without_primary_and_unknown_boot() -> None:
+    """No uptime means no event; a missing primary still reports the reboot."""
+    t0 = datetime(2026, 11, 30, 8, 0, tzinfo=UTC)
+    det = EventDetector()
+    assert feed(det, _snap_with(None), _snap_with(t0)) == []
+    events = feed(det, _snap_with(t0 + timedelta(hours=1), nodes=False))
+    assert types(events) == [EventType.NODE_REBOOTED]
+    assert events[0].node_name is None
+
+
+def test_wan_ip_change_event() -> None:
+    """A changed WAN address fires once; baseline and missing IP stay quiet."""
+    det = EventDetector()
+    assert feed(det, _snap_with(ip="1.1.1.1"), _snap_with(ip=None)) == []
+    events = feed(det, _snap_with(ip="1.1.1.1"), _snap_with(ip="2.2.2.2"))
+    assert types(events) == [EventType.WAN_IP_CHANGED]
+    assert events[0].detail == "2.2.2.2"
+
+
+def test_stable_online_since() -> None:
+    """Jitter keeps the old boot time; a real change replaces it."""
+    t0 = datetime(2026, 11, 30, 8, 0, tzinfo=UTC)
+    assert stable_online_since(None, t0) == t0
+    assert stable_online_since(t0, None) is None
+    assert stable_online_since(t0, t0 + timedelta(seconds=3)) == t0
+    later = t0 + timedelta(hours=1)
+    assert stable_online_since(t0, later) == later

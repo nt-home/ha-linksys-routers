@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from ..domain.errors import (
@@ -170,7 +171,11 @@ class VelopClient:
         firmware: Mapping[str, FirmwareStatus] = (
             mapper.map_firmware(firmware_resp.output) if firmware_resp.ok else {}
         )
-        stats = mapper.map_stats(stats_resp.output) if stats_resp.ok else SystemStats()
+        stats = (
+            mapper.map_stats(stats_resp.output, datetime.now(UTC))
+            if stats_resp.ok
+            else SystemStats()
+        )
         return SlowSnapshot(firmware=firmware, stats=stats)
 
     async def async_reboot(self, node: Node) -> None:
