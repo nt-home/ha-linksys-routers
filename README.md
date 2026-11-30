@@ -1,6 +1,6 @@
 # Linksys Velop for Home Assistant
 
-![Language](https://img.shields.io/badge/language-Python-blue) ![Version](https://img.shields.io/badge/version-1.1.0-informational) ![License](https://img.shields.io/badge/license-MIT-green) ![Build](https://img.shields.io/github/actions/workflow/status/nt-home/ha-linksys-velop/ci.yml)
+![Language](https://img.shields.io/badge/language-Python-blue) ![Version](https://img.shields.io/badge/version-1.2.0-informational) ![License](https://img.shields.io/badge/license-MIT-green) ![Build](https://img.shields.io/github/actions/workflow/status/nt-home/ha-linksys-velop/ci.yml)
 
 Local control of a Linksys Velop MX-series mesh (built for the MX2000 / Atlas 6, compatible with other MX models) over the JNAP HTTP API. No cloud. Not affiliated with Linksys.
 
@@ -32,6 +32,8 @@ Local control of a Linksys Velop MX-series mesh (built for the MX2000 / Atlas 6,
 - Each node shows **IPv4** and **IPv6** address sensors (the IPv6 one only when the router reports an address) and a **Mesh parent node** sensor. The router leaves the parent empty for mesh nodes, so the parent is worked out from the backhaul uplink address, falling back to the primary node.
 - Hub **Online since** diagnostic sensor: a timestamp of when the primary node last started, worked out from the router's uptime (`uptimeSeconds` from `diagnostics/GetSystemStats`). Home Assistant shows it as a relative time ("2 days ago") that moves on its own through seconds, minutes, hours, days, weeks, months and years. The router reports uptime only for the primary node, so child nodes have no such sensor. The value is read on the slow refresh, and shifts under 2 minutes are ignored so it stays steady.
 - **Node rebooted** and **WAN IP changed** events for automations, in addition to the node online/offline events.
+- **Activity** card on every device page: each mesh event is also written to the Home Assistant logbook as a short sentence on the device it concerns (for example "Office went offline" on the Office node, "internet connection lost" on the hub). Node events appear on the node, router-wide events on the hub. A restart requested from a button or the `reboot_node` action is recorded with the user who asked.
+- **Node connection changed**, **Node firmware updated** and **Node restart requested** events, so a child node that moves to another parent or link type, installs new firmware or is restarted leaves a trace.
 - Status values (for example **Connected**, **Wired**, **Wireless**) are shown in sentence case in every entity.
 - The firmware entity uses the standard icon, like the other entities.
 - Entity names set their order on the device page, which sorts by name: **Firmware** and **Firmware version** first, then operating information (**Internet**, **Mesh ...**), then addresses and results (**Network ...**, **Speed check ...**), and controls last (**Check speed**, **Find channels**, **Reboot**).
@@ -78,7 +80,7 @@ Add the integration from **Settings → Devices & services**. Configuration file
 
 Home Assistant actions: `ha_linksys_velop.reboot_node` (device target, Home Assistant administrators only) and `ha_linksys_velop.refresh_now`.
 
-The hub **Network events** entity and the bus event `ha_linksys_velop_event` fire for `wan_connected`, `wan_disconnected`, `node_online`, `node_offline`, `node_added`, `node_removed`, `firmware_update_available`, `mode_changed`, `authentication_failed`, `node_rebooted` and `wan_ip_changed`. A transition must be seen in two consecutive refreshes, and nothing fires for the state at startup.
+The hub **Network events** entity and the bus event `ha_linksys_velop_event` fire for `wan_connected`, `wan_disconnected`, `node_online`, `node_offline`, `node_added`, `node_removed`, `firmware_update_available`, `mode_changed`, `authentication_failed`, `node_rebooted`, `wan_ip_changed`, `node_reboot_requested`, `node_backhaul_changed` and `node_firmware_updated`. A transition must be seen in two consecutive refreshes, and nothing fires for the state at startup.
 
 The same **Network events** entity and bus event also fire the router activity events below. Nothing fires for a run already in progress at startup.
 
@@ -94,6 +96,11 @@ The same **Network events** entity and bus event also fire the router activity e
 | ---------------- | -------------------------------------------------------------------------------- | ---------------------------------------------------- |
 | `node_rebooted`  | The primary node restarted (its boot time moved later, seen on the slow refresh) | `node_name`, `node_serial`, `detail` (new boot time) |
 | `wan_ip_changed` | The WAN (or bridge) IP address changed                                           | `detail` (the new address)                           |
+| `node_reboot_requested` | A reboot was requested from a button or the `reboot_node` action          | `node_name`, `node_serial`                           |
+| `node_backhaul_changed` | A child node moved to another parent or link type (seen on two refreshes) | `node_name`, `node_serial`, `connection_type`, `parent_name` |
+| `node_firmware_updated` | A node reports a new installed firmware version                           | `node_name`, `node_serial`, `detail` (new version), `previous_version` |
+
+The bus event's `device_id` is the device the event concerns: the node for node events and client events, the hub for router-wide events. The logbook (Activity card) lists the bus events by that `device_id`.
 
 Pressing a button while the same activity runs, or on firmware without the feature, raises an error in Home Assistant instead of starting it.
 

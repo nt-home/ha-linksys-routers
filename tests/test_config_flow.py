@@ -810,3 +810,22 @@ async def test_options_form_serialises_for_the_frontend(
     assert [f["name"] for f in titles] == [LABEL_1, LABEL_2, LABEL_3]
     assert all(f["value"] == "" for f in titles)
     assert len(nodes["schema"]) == 11
+
+
+async def test_options_keep_tracked_clients_when_field_hidden(
+    hass: HomeAssistant, entry_data: dict[str, Any]
+) -> None:
+    """Saving with the client list unavailable must not forget tracked clients."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data=entry_data,
+        options={OPT_TRACKED_CLIENTS: ["AA:BB:CC:DD:EE:01"]},
+        unique_id=PRIMARY_SERIAL,
+    )
+    entry.add_to_hass(hass)
+    form = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        form["flow_id"],
+        {"refresh": {OPT_FAST_INTERVAL: 30, OPT_SLOW_INTERVAL: 20}, "presence": {}},
+    )
+    assert result["data"][OPT_TRACKED_CLIENTS] == ["AA:BB:CC:DD:EE:01"]

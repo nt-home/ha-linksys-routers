@@ -128,15 +128,15 @@ class VelopClient:
             _raise_if_fatal(response)
         wan = _wan_or_unknown(wan_resp)
         backhaul = mapper.map_backhaul(backhaul_resp.output) if backhaul_resp.ok else {}
-        if devices_resp.ok:
-            nodes, clients = mapper.map_devices(
-                devices_resp.output,
-                backhaul,
-                include_clients=wan.mode is NetworkMode.ROUTER,
-                primary_serial=identity.serial,
-            )
-        else:
-            nodes, clients = (), ()
+        if not devices_resp.ok:
+            # An empty list would look like every child node leaving the mesh.
+            raise CannotConnectError
+        nodes, clients = mapper.map_devices(
+            devices_resp.output,
+            backhaul,
+            include_clients=wan.mode is NetworkMode.ROUTER,
+            primary_serial=identity.serial,
+        )
         if not any(n.role is NodeRole.PRIMARY for n in nodes):
             nodes = (_fallback_primary(identity), *nodes)
         if wan.mode is NetworkMode.BRIDGE:

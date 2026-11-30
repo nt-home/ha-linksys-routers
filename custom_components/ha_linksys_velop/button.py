@@ -31,7 +31,7 @@ class VelopRebootButton(VelopEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         """Reboot the node through the coordinator use case."""
-        await self.coordinator.async_reboot_node(self._serial)
+        await self.coordinator.async_reboot_node(self._serial, self._context)
 
 
 class VelopChannelScanButton(VelopEntity, ButtonEntity):

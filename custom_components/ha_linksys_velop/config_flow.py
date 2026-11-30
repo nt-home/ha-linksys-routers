@@ -425,6 +425,9 @@ class VelopOptionsFlow(OptionsFlowWithReload):
             ): BooleanSelector(),
         }
         if clients:
+            listed = {c.mac for c in clients}
+            # Keep tracked clients that are offline right now selectable.
+            absent = [m for m in opts.get(OPT_TRACKED_CLIENTS, []) if m not in listed]
             presence[
                 probatio.Optional(
                     OPT_TRACKED_CLIENTS, default=opts.get(OPT_TRACKED_CLIENTS, [])
@@ -433,7 +436,8 @@ class VelopOptionsFlow(OptionsFlowWithReload):
                 SelectSelectorConfig(
                     options=[
                         SelectOptionDict(value=c.mac, label=c.name) for c in clients
-                    ],
+                    ]
+                    + [SelectOptionDict(value=m, label=m) for m in absent],
                     multiple=True,
                 )
             )
@@ -506,7 +510,9 @@ class VelopOptionsFlow(OptionsFlowWithReload):
             OPT_SLOW_INTERVAL: int(refresh[OPT_SLOW_INTERVAL]),
             OPT_CLIENT_EVENTS: presence.get(OPT_CLIENT_EVENTS, False),
             OPT_TRACK_ALL: presence.get(OPT_TRACK_ALL, False),
-            OPT_TRACKED_CLIENTS: list(presence.get(OPT_TRACKED_CLIENTS, [])),
+            OPT_TRACKED_CLIENTS: list(
+                presence.get(OPT_TRACKED_CLIENTS, prior.get(OPT_TRACKED_CLIENTS, []))
+            ),
             OPT_CONSIDER_HOME: int(
                 presence.get(OPT_CONSIDER_HOME, DEFAULT_CONSIDER_HOME)
             ),

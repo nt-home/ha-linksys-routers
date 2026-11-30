@@ -4,6 +4,33 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-11-30
+
+### Added
+
+- Home Assistant logbook platform, so the **Activity** card of every hub and node device lists mesh events as short sentences
+- `node_reboot_requested` event, recorded with the requesting user when a reboot starts from a button or the `reboot_node` action
+- `node_backhaul_changed` event, fired when a child node moves to another parent or link type
+- `node_firmware_updated` event, fired when a node reports a new installed firmware version
+- Tests for the Activity card read through the logbook websocket API, the event descriptions, the new events and each bug fix below
+
+### Changed
+
+- **Breaking:** the bus event `device_id` of node events (`node_online`, `node_offline`, `node_added`, `node_rebooted`, `firmware_update_available` and the new node events) is now the node's device instead of the hub's
+- Index nodes and clients once per refresh instead of scanning them for every entity update
+- Publish the new snapshot before events fire, so automations that react to an event read the data that caused it
+- Bump the integration version to 1.2.0 in the manifest and in `pyproject.toml`
+- Document the Activity card and the new events in the README
+
+### Fixed
+
+- Activity card showing "No activity found" for every node because the integration did not describe its events to the logbook
+- A failed device list read removing every child node from Home Assistant after three refreshes
+- A failed WAN status read reporting every tracked client as away
+- A node that left the mesh and returned getting no entities until the next reload
+- Saving the options while the client list was unavailable erasing the tracked clients
+- A rejected admin password blocking the next reboot attempt for 60 seconds
+
 ## [1.1.0] - 2026-11-30
 
 ### Added
@@ -152,7 +179,8 @@ First stable release.
 - `reboot_node` and `refresh_now` actions, redacted diagnostics, repair issue for locked admin accounts.
 - Emulated JNAP router test harness (router mode, bridge mode, self-signed HTTPS, failure modes).
 
-[Unreleased]: https://github.com/nt-home/ha-linksys-velop/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/nt-home/ha-linksys-velop/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/nt-home/ha-linksys-velop/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/nt-home/ha-linksys-velop/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/nt-home/ha-linksys-velop/compare/v0.5.1...v1.0.0
 [0.5.1]: https://github.com/nt-home/ha-linksys-velop/compare/v0.5.0...v0.5.1

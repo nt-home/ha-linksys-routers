@@ -176,6 +176,13 @@ class HubSnapshot:
     stats: SystemStats
     channel_scan_running: bool | None = None
     speed_test: SpeedTestState | None = None
+    node_by_serial: dict[str, Node] = field(init=False, repr=False, compare=False)
+    client_by_mac: dict[str, Client] = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        """Index nodes and clients once, since every entity looks them up."""
+        object.__setattr__(self, "node_by_serial", {n.serial: n for n in self.nodes})
+        object.__setattr__(self, "client_by_mac", {c.mac: c for c in self.clients})
 
     @property
     def mode(self) -> NetworkMode:
@@ -186,8 +193,3 @@ class HubSnapshot:
     def primary(self) -> Node | None:
         """Return the primary node when present."""
         return next((n for n in self.nodes if n.role is NodeRole.PRIMARY), None)
-
-    @property
-    def node_by_serial(self) -> dict[str, Node]:
-        """Return nodes keyed by serial number."""
-        return {n.serial: n for n in self.nodes}
