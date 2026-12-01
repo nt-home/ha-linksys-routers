@@ -4,6 +4,17 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-01
+
+### Added
+
+- **Release** workflow: pushing a `vX.Y.Z` tag checks it against the manifest version and publishes a GitHub release whose notes come from the matching changelog section
+- Tests that keep the manifest, `pyproject.toml`, README badge and changelog on one version and that the release workflow exists
+
+### Fixed
+
+- Updates never reaching Home Assistant: the repository had no GitHub release, so the Marketplace could not offer 1.3.0 and a commit-archive download failed with a 404. As a result an installation still ran the older code, without the **Availability** sensor, the lowercase **Internet status** states or the new **Activity** entries. Publish the 1.3.1 release, update and restart Home Assistant to receive them.
+
 ## [1.3.0] - 2026-12-01
 
 ### Added
@@ -198,7 +209,9 @@ First stable release.
 - `reboot_node` and `refresh_now` actions, redacted diagnostics, repair issue for locked admin accounts.
 - Emulated JNAP router test harness (router mode, bridge mode, self-signed HTTPS, failure modes).
 
-[Unreleased]: https://github.com/nt-home/ha-linksys-velop/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/nt-home/ha-linksys-velop/compare/v1.3.1...HEAD
+[1.3.1]: https://github.com/nt-home/ha-linksys-velop/compare/v1.3.0...v1.3.1
+[1.3.0]: https://github.com/nt-home/ha-linksys-velop/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/nt-home/ha-linksys-velop/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/nt-home/ha-linksys-velop/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/nt-home/ha-linksys-velop/compare/v0.5.1...v1.0.0
