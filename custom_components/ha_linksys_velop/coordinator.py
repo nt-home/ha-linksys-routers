@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import random
 import time
@@ -23,6 +24,7 @@ from .application.events import (
     VelopEvent,
     stable_online_since,
 )
+from .application.reboot import RebootWatch
 from .const import (
     ACTIVE_GRACE_SECONDS,
     ACTIVE_POLL_SECONDS,
@@ -40,6 +42,7 @@ from .const import (
     OPT_INCLUDED_CHILDREN,
     OPT_SLOW_INTERVAL,
     REBOOT_COOLDOWN_SECONDS,
+    REBOOT_OFFLINE_GRACE_SECONDS,
 )
 from .domain.errors import (
     AccountLockedError,
@@ -110,6 +113,7 @@ class VelopCoordinator(DataUpdateCoordinator[HubSnapshot]):
         self._reboot_at: dict[str, float] = {}
         self._mode_reload = False
         self._active_until = 0.0
+        self._waiting = 0
         self._tolerate_until = 0.0
 
     @callback
@@ -244,6 +248,13 @@ class VelopCoordinator(DataUpdateCoordinator[HubSnapshot]):
         self._failures += 1
         if self._failures == 3:  # noqa: PLR2004
             _LOGGER.warning("The hub has not answered for 3 consecutive refreshes")
+        if time.monotonic() < self._active_until:
+            # A node that was told to reboot is expected to be away: keep
+            # asking quickly so its return is seen without back-off delay.
+            self.update_interval = timedelta(
+                seconds=min(self._fast, ACTIVE_POLL_SECONDS)
+            )
+            return
         backoff = min(self._fast * 2**self._failures, MAX_BACKOFF_SECONDS)
         jitter = random.uniform(0, backoff * 0.1)  # noqa: S311
         self.update_interval = timedelta(seconds=max(self._fast, backoff + jitter))
@@ -330,9 +341,16 @@ class VelopCoordinator(DataUpdateCoordinator[HubSnapshot]):
         return None
 
     async def async_reboot_node(
-        self, serial: str, context: Context | None = None
+        self,
+        serial: str,
+        context: Context | None = None,
+        *,
+        wait_timeout: float | None = None,
     ) -> None:
-        """Reboot one node, ignoring repeats inside the cooldown window."""
+        """Reboot one node, refusing repeats inside the cooldown window.
+
+        With ``wait_timeout`` the call returns only once the node is back online.
+        """
         node = self.data.node_by_serial.get(serial)
         if node is None:
             raise HomeAssistantError(
@@ -363,6 +381,47 @@ class VelopCoordinator(DataUpdateCoordinator[HubSnapshot]):
             VelopEvent(EventType.NODE_REBOOT_REQUESTED, node.name, node.serial),
             context,
         )
+        if wait_timeout is not None:
+            await self._async_wait_online(node.serial, wait_timeout)
+
+    def node_reachable(self, serial: str) -> bool:
+        """Return True when the node answers: the hub is reachable and lists it online.
+
+        The hub itself is reachable exactly when a refresh succeeds.
+        """
+        node = self.data.node_by_serial.get(serial)
+        return self.last_update_success and node is not None and node.online
+
+    async def _async_wait_online(self, serial: str, limit: float) -> None:
+        """Wait for a rebooted node to go offline and return, or give up."""
+        started = time.monotonic()
+        watch = RebootWatch(started, REBOOT_OFFLINE_GRACE_SECONDS)
+        back: asyncio.Future[None] = self.hass.loop.create_future()
+
+        @callback
+        def _check() -> None:
+            online = self.node_reachable(serial)
+            if watch.observe(online, time.monotonic()) and not back.done():
+                back.set_result(None)
+
+        # Poll quickly for the whole wait, and do not back off while it is away.
+        self._waiting += 1
+        self._active_until = max(self._active_until, started + limit)
+        self.update_interval = timedelta(seconds=min(self._fast, ACTIVE_POLL_SECONDS))
+        unsubscribe = self.async_add_listener(_check)
+        try:
+            await asyncio.wait_for(back, limit)
+        except TimeoutError as exc:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="reboot_wait_timeout",
+                translation_placeholders={"seconds": str(int(limit))},
+            ) from exc
+        finally:
+            unsubscribe()
+            self._waiting -= 1
+            if not self._waiting:
+                self._active_until = 0.0
 
     async def async_start_channel_scan(self) -> None:
         """Start Channel Finder unless the hub is already scanning."""

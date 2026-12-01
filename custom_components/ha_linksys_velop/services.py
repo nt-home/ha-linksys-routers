@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING
 
 import probatio
@@ -10,7 +11,14 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.service import async_register_admin_service
 
-from .const import DOMAIN, SERVICE_REBOOT_NODE, SERVICE_REFRESH_NOW
+from .const import (
+    DOMAIN,
+    REBOOT_WAIT_DEFAULT_SECONDS,
+    REBOOT_WAIT_MAX_SECONDS,
+    REBOOT_WAIT_MIN_SECONDS,
+    SERVICE_REBOOT_NODE,
+    SERVICE_REFRESH_NOW,
+)
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant, ServiceCall
@@ -18,8 +26,19 @@ if TYPE_CHECKING:
     from .coordinator import VelopConfigEntry, VelopCoordinator
 
 ATTR_DEVICE_ID = "device_id"
+ATTR_WAIT = "wait_for_online"
+ATTR_TIMEOUT = "timeout"
 _REBOOT_SCHEMA = probatio.Schema(
-    {probatio.Required(ATTR_DEVICE_ID): probatio.All(cv.ensure_list, [cv.string])}
+    {
+        probatio.Required(ATTR_DEVICE_ID): probatio.All(cv.ensure_list, [cv.string]),
+        probatio.Optional(ATTR_WAIT, default=False): cv.boolean,
+        probatio.Optional(
+            ATTR_TIMEOUT, default=REBOOT_WAIT_DEFAULT_SECONDS
+        ): probatio.All(
+            probatio.Coerce(int),
+            probatio.Range(min=REBOOT_WAIT_MIN_SECONDS, max=REBOOT_WAIT_MAX_SECONDS),
+        ),
+    }
 )
 
 
@@ -32,6 +51,7 @@ async def _async_reboot_node(call: ServiceCall) -> None:
     hass = call.hass
     registry = dr.async_get(hass)
     coordinators = _loaded_coordinators(hass)
+    targets: list[tuple[VelopCoordinator, str]] = []
     for device_id in call.data[ATTR_DEVICE_ID]:
         device = registry.async_get(device_id)
         serial = next(
@@ -46,7 +66,21 @@ async def _async_reboot_node(call: ServiceCall) -> None:
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="unknown_node"
             )
-        await coordinator.async_reboot_node(serial, call.context)
+        targets.append((coordinator, serial))
+    wait = call.data[ATTR_WAIT]
+    timeout = call.data[ATTR_TIMEOUT] if wait else None
+    # Reboot every node at once and wait for all of them together, so the
+    # wait lasts as long as the slowest node and not the sum of them.
+    results = await asyncio.gather(
+        *(
+            c.async_reboot_node(s, call.context, wait_timeout=timeout)
+            for c, s in targets
+        ),
+        return_exceptions=True,
+    )
+    for result in results:
+        if isinstance(result, Exception):
+            raise result
 
 
 async def _async_refresh_now(call: ServiceCall) -> None:

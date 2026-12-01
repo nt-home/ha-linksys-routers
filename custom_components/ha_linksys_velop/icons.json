@@ -15,6 +15,12 @@
       }
     },
     "sensor": {
+      "node_status": {
+        "default": "mdi:power-plug-off",
+        "state": {
+          "online": "mdi:power-plug"
+        }
+      },
       "wan_status": {
         "default": "mdi:wan"
       },

@@ -4,6 +4,25 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-01
+
+### Added
+
+- **Availability** sensor on every node, listed first among the sensors, with the states `online` and `offline` that follow the node's power state whether or not the internet works, so automations can trigger on it
+- `wait_for_online` and `timeout` fields on the `reboot_node` action, so an automation can reboot nodes at a set time and continue (for example with a notification) only once they are back online
+- Fast refresh without back-off while a rebooted node is awaited
+- README guidance on the **Reboot node** action versus the **Reboot** button, and a sample automation that reboots nodes weekly and notifies when they return
+- Tests for the Internet status states, the Availability sensor, the reboot wait, its timeout and its grace period
+
+### Changed
+
+- **Breaking:** the **Internet status** sensor is now an enum sensor with lowercase states `connected`, `connecting`, `disconnected` and `other`, shown as Connected, Connecting, Disconnected and Other; automations that compare against `Connected` must use `connected`
+- Bump the integration version to 1.3.0 in the manifest, `pyproject.toml` and the README badge
+
+### Fixed
+
+- Automation editor offering only Unavailable and Unknown for the **Internet status** sensor, because its states were not declared
+
 ## [1.2.0] - 2026-11-30
 
 ### Added

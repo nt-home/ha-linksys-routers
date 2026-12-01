@@ -40,6 +40,12 @@ MAX_SLOW_INTERVAL = 1440
 DEFAULT_CONSIDER_HOME = 180
 MAX_BACKOFF_SECONDS = 300
 REBOOT_COOLDOWN_SECONDS = 60
+# Waiting for a rebooted node: default and allowed timeout, and how long a
+# node that was never seen offline is given before it counts as back.
+REBOOT_WAIT_DEFAULT_SECONDS = 300
+REBOOT_WAIT_MIN_SECONDS = 30
+REBOOT_WAIT_MAX_SECONDS = 1800
+REBOOT_OFFLINE_GRACE_SECONDS = 120
 ACTIVE_POLL_SECONDS = 5
 ACTIVE_GRACE_SECONDS = 30
 # The hub can stop answering while it runs a speed check or channel scan.

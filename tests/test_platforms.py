@@ -61,7 +61,7 @@ async def test_router_mode_entities(
     """Hub and node entities reflect the emulated mesh."""
     await _setup(hass, mock_entry)
     assert hass.states.get("binary_sensor.living_room_internet").state == "on"
-    assert hass.states.get("sensor.living_room_internet_status").state == "Connected"
+    assert hass.states.get("sensor.living_room_internet_status").state == "connected"
     assert hass.states.get("sensor.living_room_mesh_operating_mode").state == "router"
     assert hass.states.get("sensor.living_room_network_clients").state == "3"
     assert hass.states.get("sensor.bedroom_mesh_backhaul_type").state == "Wireless"
@@ -315,7 +315,7 @@ async def test_unreachable_marks_unavailable_and_recovers(
     assert coordinator.update_interval.total_seconds() <= 330
     emulator.status_override = None
     await _refresh(hass, coordinator)
-    assert hass.states.get("sensor.living_room_internet_status").state == "Connected"
+    assert hass.states.get("sensor.living_room_internet_status").state == "connected"
     assert coordinator.update_interval == base
 
 
@@ -1080,7 +1080,7 @@ async def test_values_use_sentence_case(
 ) -> None:
     """Router status words are shown with only the first letter capitalised."""
     await _setup(hass, mock_entry)
-    assert hass.states.get("sensor.living_room_internet_status").state == "Connected"
+    assert hass.states.get("sensor.living_room_internet_status").state == "connected"
     assert hass.states.get("sensor.bedroom_mesh_backhaul_type").state == "Wireless"
     assert hass.states.get("sensor.office_mesh_backhaul_type").state == "Wired"
 

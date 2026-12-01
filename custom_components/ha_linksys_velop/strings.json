@@ -151,6 +151,9 @@
     },
     "start_failed": {
       "message": "The router did not accept the command."
+    },
+    "reboot_wait_timeout": {
+      "message": "The node did not come back online within {seconds} seconds."
     }
   },
   "issues": {
@@ -227,8 +230,21 @@
       }
     },
     "sensor": {
+      "node_status": {
+        "name": "Availability",
+        "state": {
+          "online": "Online",
+          "offline": "Offline"
+        }
+      },
       "wan_status": {
-        "name": "Internet status"
+        "name": "Internet status",
+        "state": {
+          "connected": "Connected",
+          "connecting": "Connecting",
+          "disconnected": "Disconnected",
+          "other": "Other"
+        }
       },
       "wan_ip": {
         "name": "WAN IP address"
@@ -305,11 +321,19 @@
   "services": {
     "reboot_node": {
       "name": "Reboot node",
-      "description": "Reboots a Velop node. Rebooting the primary node restarts the whole mesh.",
+      "description": "Reboots a Velop node. Rebooting the primary node restarts the whole mesh. Turn on Wait for online to continue only once the nodes are back.",
       "fields": {
         "device_id": {
           "name": "Node",
           "description": "The Velop node to reboot."
+        },
+        "wait_for_online": {
+          "name": "Wait for online",
+          "description": "Wait until every selected node is back online before the action finishes, so later steps (such as a notification) run after the reboot."
+        },
+        "timeout": {
+          "name": "Timeout",
+          "description": "How long to wait, in seconds, before the action fails. Only used with Wait for online."
         }
       }
     },

@@ -66,11 +66,27 @@ def _parent_name(node: Node, snap: HubSnapshot) -> str | None:
     return None
 
 
+# The states of the Internet status sensor. Listing them as enum options is
+# what makes the automation editor offer them in a state trigger or condition.
+WAN_STATES = ("connected", "connecting", "disconnected", "other")
+NODE_STATES = ("online", "offline")
+
+
+def _wan_state(_node: Node, snap: HubSnapshot) -> str | None:
+    """Return the WAN status as one of the listed states."""
+    status = snap.wan.status
+    if status is None:
+        return None
+    return status if status in WAN_STATES else "other"
+
+
 HUB_SENSORS: tuple[VelopSensorDescription, ...] = (
     VelopSensorDescription(
         key="wan_status",
         translation_key="wan_status",
-        value_fn=lambda _n, s: _sentence(s.wan.status),
+        device_class=SensorDeviceClass.ENUM,
+        options=list(WAN_STATES),
+        value_fn=_wan_state,
     ),
     VelopSensorDescription(
         key="wan_ip",
@@ -295,6 +311,39 @@ class VelopSensor(VelopEntity, SensorEntity):
         return self.entity_description.value_fn(node, self.snapshot)
 
 
+class VelopNodeStatusSensor(VelopEntity, SensorEntity):
+    """Whether a mesh node is switched on and reachable, as online or offline.
+
+    It does not depend on the internet connection. The primary node is online
+    while Home Assistant reaches it and offline when it does not, so this
+    sensor stays available when the primary node is off. A child node is
+    reported by the primary node, so it is unavailable while that node is.
+    """
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = list(NODE_STATES)
+
+    def __init__(self, coordinator: VelopCoordinator, serial: str) -> None:
+        """Create the sensor."""
+        super().__init__(coordinator, serial, "node_status")
+
+    @property
+    def available(self) -> bool:
+        """Report offline, not unavailable, when the primary node is unreachable."""
+        node = self.node
+        if node is not None and node.role is NodeRole.PRIMARY:
+            return True
+        return super().available
+
+    @property
+    def native_value(self) -> str | None:
+        """Return online or offline, or None when the node is unknown."""
+        node = self.node
+        if node is None:
+            return None
+        return "online" if self.coordinator.node_reachable(node.serial) else "offline"
+
+
 def _remove_legacy_entities(coordinator: VelopCoordinator, node: Node) -> None:
     """Drop the combined IP address sensor that the IPv4 and IPv6 sensors replace."""
     registry = er.async_get(coordinator.hass)
@@ -312,9 +361,12 @@ def _factory(coordinator: VelopCoordinator, node: Node) -> list[Entity]:
         descriptions = [*HUB_SENSORS, *SPEED_TEST_SENSORS, *descriptions]
     snap = coordinator.data
     return [
-        VelopSensor(coordinator, node.serial, d)
-        for d in descriptions
-        if d.exists_fn(node, snap)
+        VelopNodeStatusSensor(coordinator, node.serial),
+        *(
+            VelopSensor(coordinator, node.serial, d)
+            for d in descriptions
+            if d.exists_fn(node, snap)
+        ),
     ]
 
 

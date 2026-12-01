@@ -1,6 +1,6 @@
 # Linksys Velop for Home Assistant
 
-![Language](https://img.shields.io/badge/language-Python-blue) ![Version](https://img.shields.io/badge/version-1.2.0-informational) ![License](https://img.shields.io/badge/license-MIT-green) ![Build](https://img.shields.io/github/actions/workflow/status/nt-home/ha-linksys-velop/ci.yml)
+![Language](https://img.shields.io/badge/language-Python-blue) ![Version](https://img.shields.io/badge/version-1.3.0-informational) ![License](https://img.shields.io/badge/license-MIT-green) ![Build](https://img.shields.io/github/actions/workflow/status/nt-home/ha-linksys-velop/ci.yml)
 
 Local control of a Linksys Velop MX-series mesh (built for the MX2000 / Atlas 6, compatible with other MX models) over the JNAP HTTP API. No cloud. Not affiliated with Linksys.
 
@@ -35,13 +35,16 @@ Local control of a Linksys Velop MX-series mesh (built for the MX2000 / Atlas 6,
 - **Activity** card on every device page: each mesh event is also written to the Home Assistant logbook as a short sentence on the device it concerns (for example "Office went offline" on the Office node, "internet connection lost" on the hub). Node events appear on the node, router-wide events on the hub. A restart requested from a button or the `reboot_node` action is recorded with the user who asked.
 - **Node connection changed**, **Node firmware updated** and **Node restart requested** events, so a child node that moves to another parent or link type, installs new firmware or is restarted leaves a trace.
 - Status values (for example **Connected**, **Wired**, **Wireless**) are shown in sentence case in every entity.
+- **Internet status** is an enum sensor with the states `connected`, `connecting`, `disconnected` and `other` (any value the router reports that is not one of the first three). Because the states are declared, the automation editor lists them in **State changed** triggers and conditions; a plain text sensor only offers **Unavailable** and **Unknown**. The raw state is lowercase (`connected`); Home Assistant shows it as **Connected**. Automations written against the old text value `Connected` must use `connected`.
+- **Availability** sensor on every node (hub and children), listed first among the sensors: `online` when the node is switched on and reachable, `offline` when it is off or unplugged, whether or not it has internet. It updates on every refresh like **Internet status**, so it works as a state trigger. The primary node reads `offline` while Home Assistant cannot reach it; child nodes are reported by the primary, so they are unavailable until it returns.
+- `reboot_node` action option **Wait for online** (with **Timeout**): the action finishes only once every selected node was seen offline and is online again, so a following step such as a notification runs after the restart. While it waits, the refresh runs every 5 s with no back-off.
 - The firmware entity uses the standard icon, like the other entities.
 - Entity names set their order on the device page, which sorts by name: **Firmware** and **Firmware version** first, then operating information (**Internet**, **Mesh ...**), then addresses and results (**Network ...**, **Speed check ...**), and controls last (**Check speed**, **Find channels**, **Reboot**).
 - Two refresh tiers: fast (default 60 s: WAN, nodes, backhaul, clients) and slow (default 30 min: firmware, statistics), with back-off while the router is unreachable.
 
 | Platform         | Entities                                                                                                                                                                                                                                                                                                                                                                                                          |
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sensor`         | Internet status, WAN IP address (disabled), mesh operating mode, firmware version, mesh nodes, network clients (router mode); per node: network clients (Wi-Fi only in bridge mode), IPv4 and IPv6 address, mesh backhaul type/speed, signal (disabled), mesh parent node; mesh CPU and memory load (disabled); hub diagnostics: online since, speed check download, upload, ping, last run and result (disabled) |
+| `sensor`         | Availability (every node), Internet status, WAN IP address (disabled), mesh operating mode, firmware version, mesh nodes, network clients (router mode); per node: network clients (Wi-Fi only in bridge mode), IPv4 and IPv6 address, mesh backhaul type/speed, signal (disabled), mesh parent node; mesh CPU and memory load (disabled); hub diagnostics: online since, speed check download, upload, ping, last run and result (disabled) |
 | `binary_sensor`  | Internet (hub), connectivity (each child node); hub diagnostics: mesh channel scan running, speed check running                                                                                                                                                                                                                                                                                                   |
 | `button`         | Reboot (hub and each child node); Find channels and Check speed (hub)                                                                                                                                                                                                                                                                                                                                             |
 | `update`         | Firmware status per node (read-only)                                                                                                                                                                                                                                                                                                                                                                              |
@@ -79,6 +82,53 @@ Add the integration from **Settings → Devices & services**. Configuration file
 ## API Reference
 
 Home Assistant actions: `ha_linksys_velop.reboot_node` (device target, Home Assistant administrators only) and `ha_linksys_velop.refresh_now`.
+
+`reboot_node` fields: `device_id` (one or more nodes), `wait_for_online` (default off) and `timeout` (seconds, 30 to 1800, default 300; used only with `wait_for_online`). With `wait_for_online` the call fails with an error when a node is not back before the timeout.
+
+### Reboot node action or Reboot button
+
+Both restart a node through the same command, with the same 60 s repeat guard and the same **node_reboot_requested** event. Use:
+
+- **Linksys Velop: Reboot node** (action) in automations and scripts. It reboots several nodes in one step and is the only one that can wait for the nodes to come back (**Wait for online**).
+- **Press button** on the node's **Reboot** entity for a dashboard button or a single node you pick by entity. It returns as soon as the router accepts the command and cannot wait.
+
+Rebooting the primary node restarts the whole mesh.
+
+### Reboot at a set time and notify when the nodes are back
+
+This works without extra helpers. The action waits until each node was seen offline and is online again (a node never seen offline counts after 2 minutes, as a fast restart can finish between two refreshes). `continue_on_error` lets the automation report a node that did not return.
+
+```yaml
+automation:
+  - alias: Weekly Velop reboot
+    triggers:
+      - trigger: time
+        at: "00:00:00"
+    conditions:
+      - condition: time
+        weekday: [sat]
+    actions:
+      - action: ha_linksys_velop.reboot_node
+        continue_on_error: true
+        data:
+          device_id:
+            - 0123456789abcdef0123456789abcdef # Be Ti Wifi Mesh Node
+            - 123456789abcdef0123456789abcdef0 # Dining Primary Wifi Mesh Node
+          wait_for_online: true
+          timeout: 600
+      - condition: state
+        entity_id:
+          - sensor.dining_primary_wifi_mesh_node_availability
+          - sensor.be_ti_wifi_mesh_node_availability
+        state: online
+      - action: notify.notify
+        data:
+          message: Velop nodes are back online after the weekly reboot
+```
+
+Choose the nodes in the action's **Node** field in the editor; the ids above are placeholders. To notify on failure as well, add a second step after the action with `condition: not` on the check above.
+
+Without the option, use the **Availability** sensor: press **Reboot**, then `wait_for_trigger` on the node's **Availability** going to `offline` and then to `online`, each with a timeout. Waiting only for `online` can finish at once because the sensor has not yet changed.
 
 The hub **Network events** entity and the bus event `ha_linksys_velop_event` fire for `wan_connected`, `wan_disconnected`, `node_online`, `node_offline`, `node_added`, `node_removed`, `firmware_update_available`, `mode_changed`, `authentication_failed`, `node_rebooted`, `wan_ip_changed`, `node_reboot_requested`, `node_backhaul_changed` and `node_firmware_updated`. A transition must be seen in two consecutive refreshes, and nothing fires for the state at startup.
 
