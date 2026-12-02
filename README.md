@@ -1,6 +1,6 @@
 # Linksys Velop for Home Assistant
 
-![Language](https://img.shields.io/badge/language-Python-blue) ![Version](https://img.shields.io/badge/version-1.3.1-informational) ![License](https://img.shields.io/badge/license-MIT-green) ![Build](https://img.shields.io/github/actions/workflow/status/nt-home/ha-linksys-velop/ci.yml)
+![Language](https://img.shields.io/badge/language-Python-blue) ![Version](https://img.shields.io/badge/version-1.3.2-informational) ![License](https://img.shields.io/badge/license-MIT-green) ![Build](https://img.shields.io/github/actions/workflow/status/nt-home/ha-linksys-velop/ci.yml)
 
 Local control of a Linksys Velop MX-series mesh (built for the MX2000 / Atlas 6, compatible with other MX models) over the JNAP HTTP API. No cloud. Not affiliated with Linksys.
 
@@ -61,7 +61,7 @@ Local control of a Linksys Velop MX-series mesh (built for the MX2000 / Atlas 6,
 
 Home Assistant 2026.11+: open **Settings → Marketplace → Add from link**, enter this repository, then select **Install**. Older versions: add it as a HACS custom repository with category _Integration_.
 
-Updates reach Home Assistant only through a published GitHub release. Pushing a tag such as `v1.3.1` runs the **Release** workflow, which checks the tag against the manifest version and publishes the release with the matching `CHANGELOG.md` section as its notes. After a release, open **Settings → Updates**, install the update and restart Home Assistant. The new entities (for example **Availability**) appear after the restart. A repository added from a link is checked for new releases every 48 hours.
+Updates reach Home Assistant only through a published GitHub release. Pushing a tag such as `v1.3.2` runs the **Release** workflow, which checks the tag against the manifest version and publishes the release with the matching `CHANGELOG.md` section as its notes. After a release, open **Settings → Updates**, install the update and restart Home Assistant. The new entities (for example **Availability**) appear after the restart. A repository added from a link is checked for new releases every 48 hours.
 
 For development, install the tooling:
 
@@ -75,6 +75,7 @@ Add the integration from **Settings → Devices & services**. Configuration file
 
 - The channel scan and speed check entities appear only when the router firmware answers the matching JNAP actions (`nodes/setup/GetSelectedChannels`, `healthcheck/GetHealthCheckStatus`). Otherwise they are not created.
 - Speed check values are shown in Mbps (the router reports kbit/s), as diagnostic entities of the hub device. The **Speed check result** sensor (the router's exit code) is disabled by default. Diagnostics downloads include the last result without identifying data.
+- **Could not resolve the router's host name** means Home Assistant's own DNS failed, not the router. If you enter a host name (for example a reverse-proxy address), Home Assistant must be able to resolve it; check **Settings → System → Network → DNS servers** or enter the router's IP address instead.
 - **Use SSL** off sends the admin password unencrypted over your network.
 - The password is encrypted in the config entry; the key is a separate private file, `.storage/ha_linksys_velop.key`. If that key is lost, Home Assistant asks for the password again. The key file is deleted when the last hub is removed. Anyone who can read your whole `.storage` folder or a full backup can read both files, so protect disk and backups. See [SECURITY.md](SECURITY.md).
 - Host names such as `localhost`, `127.1` or `*.localhost`, and loopback, link-local, multicast and reserved addresses, are refused. The fallback node reboot contacts only a private IP address reported by the router.

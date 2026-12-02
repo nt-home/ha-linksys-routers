@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from unittest.mock import patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from homeassistant.config_entries import ConfigEntryState
@@ -21,7 +21,10 @@ from custom_components.ha_linksys_velop.const import (
     OPT_TRACKED_CLIENTS,
 )
 from custom_components.ha_linksys_velop.coordinator import VelopCoordinator
-from custom_components.ha_linksys_velop.domain.errors import InvalidAuthError
+from custom_components.ha_linksys_velop.domain.errors import (
+    HostNotFoundError,
+    InvalidAuthError,
+)
 from custom_components.ha_linksys_velop.domain.models import NetworkMode
 from custom_components.ha_linksys_velop.sensor import _sentence
 from tests.emulator.server import (
@@ -356,6 +359,19 @@ async def test_setup_retry_when_unreachable(
     mock_entry.add_to_hass(hass)
     await hass.config_entries.async_setup(mock_entry.entry_id)
     assert mock_entry.state is ConfigEntryState.SETUP_RETRY
+
+
+async def test_setup_retry_reports_dns_failure(
+    hass: HomeAssistant, mock_entry: MockConfigEntry, emulator: Emulator
+) -> None:
+    """An unresolvable host name retries with a DNS-specific reason."""
+    client = MagicMock()
+    client.async_get_identity = AsyncMock(side_effect=HostNotFoundError)
+    mock_entry.add_to_hass(hass)
+    with patch("custom_components.ha_linksys_velop.create_client", return_value=client):
+        await hass.config_entries.async_setup(mock_entry.entry_id)
+    assert mock_entry.state is ConfigEntryState.SETUP_RETRY
+    assert "resolve" in (mock_entry.reason or "")
 
 
 async def test_setup_wrong_hub_retry(

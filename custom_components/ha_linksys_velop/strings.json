@@ -50,6 +50,7 @@
     },
     "error": {
       "cannot_connect": "Could not reach the router. Check the address, port and SSL setting.",
+      "cannot_resolve": "Home Assistant could not resolve the router's host name. Check Home Assistant's DNS settings, or use the router's IP address.",
       "timeout": "The router did not answer in time.",
       "invalid_auth": "The admin password was rejected.",
       "account_locked": "The router has temporarily locked admin sign-in. Wait a few minutes and try again.",
@@ -121,6 +122,9 @@
     },
     "cannot_connect": {
       "message": "Could not reach the router."
+    },
+    "cannot_resolve": {
+      "message": "Home Assistant could not resolve the router's host name. Check Home Assistant's DNS settings, or use the router's IP address."
     },
     "wrong_hub": {
       "message": "The router at the configured address is a different Velop."

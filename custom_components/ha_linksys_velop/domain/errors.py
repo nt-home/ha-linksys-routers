@@ -15,6 +15,10 @@ class ConnectionTimeoutError(CannotConnectError):
     """The hub did not answer within the allowed time."""
 
 
+class HostNotFoundError(CannotConnectError):
+    """The host name could not be resolved (Home Assistant's DNS failed)."""
+
+
 class UnsupportedDeviceError(VelopError):
     """The endpoint is reachable but does not speak JNAP."""
 

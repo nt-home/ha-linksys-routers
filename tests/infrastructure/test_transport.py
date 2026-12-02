@@ -16,6 +16,7 @@ from custom_components.ha_linksys_velop.domain.errors import (
     AccountLockedError,
     CannotConnectError,
     ConnectionTimeoutError,
+    HostNotFoundError,
     InvalidAuthError,
     JnapResultError,
     NotPrimaryNodeError,
@@ -444,6 +445,20 @@ async def test_connection_refused(session: aiohttp.ClientSession) -> None:
     with pytest.raises(CannotConnectError) as info:
         await client.async_call(WAN)
     assert not isinstance(info.value, ConnectionTimeoutError)
+
+
+async def test_unresolvable_host(session: aiohttp.ClientSession) -> None:
+    """A name that fails DNS raises HostNotFoundError (a CannotConnectError)."""
+    dns_error = aiohttp.ClientConnectorDNSError(MagicMock(), OSError("dns"))
+    client = JnapTransport(
+        session, "no-such-host.invalid", 443, use_ssl=True, password="x"
+    )
+    with (
+        patch.object(session, "post", side_effect=dns_error),
+        pytest.raises(HostNotFoundError) as info,
+    ):
+        await client.async_call(WAN)
+    assert isinstance(info.value, CannotConnectError)
 
 
 async def test_no_redirects_followed(session: aiohttp.ClientSession) -> None:

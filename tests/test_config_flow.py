@@ -36,6 +36,7 @@ from custom_components.ha_linksys_velop.const import (
     OPT_TRACKED_CLIENTS,
 )
 from custom_components.ha_linksys_velop.domain.errors import (
+    HostNotFoundError,
     InvalidHostError,
     VelopError,
 )
@@ -235,6 +236,20 @@ async def test_user_flow_cannot_connect(
     """A closed port gives cannot_connect."""
     result = await _submit_user(hass, emulator, **{CONF_PORT: _closed_port()})
     assert result["errors"] == {"base": "cannot_connect"}
+    _assert_no_secret(result)
+
+
+async def test_user_flow_unresolvable_host(
+    hass: HomeAssistant, emulator: Emulator
+) -> None:
+    """A host name that fails DNS gives cannot_resolve."""
+    with patch(
+        "custom_components.ha_linksys_velop.infrastructure.velop_client."
+        "VelopClient.async_get_identity",
+        side_effect=HostNotFoundError,
+    ):
+        result = await _submit_user(hass, emulator)
+    assert result["errors"] == {"base": "cannot_resolve"}
     _assert_no_secret(result)
 
 

@@ -62,6 +62,7 @@ from .domain.errors import (
     AccountLockedError,
     CannotConnectError,
     ConnectionTimeoutError,
+    HostNotFoundError,
     InvalidAuthError,
     InvalidHostError,
     NotPrimaryNodeError,
@@ -141,6 +142,8 @@ def _error_key(exc: VelopError) -> str:
     """Translate a domain error into a form error key."""
     if isinstance(exc, ConnectionTimeoutError):
         return "timeout"
+    if isinstance(exc, HostNotFoundError):
+        return "cannot_resolve"
     if isinstance(exc, CannotConnectError):
         return "cannot_connect"
     if isinstance(exc, InvalidAuthError):

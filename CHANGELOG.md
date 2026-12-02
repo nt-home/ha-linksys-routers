@@ -4,6 +4,16 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-12-02
+
+### Added
+
+- A distinct **cannot resolve host** error for the setup retry reason, the coordinator and the add-hub form, shown when Home Assistant's DNS cannot resolve the configured host name
+
+### Fixed
+
+- A DNS failure in Home Assistant was reported as the generic "Could not reach the router", which hid the cause: a hub added by host name went unavailable whenever Home Assistant's DNS stopped resolving, even though the router answered normally
+
 ## [1.3.1] - 2026-12-01
 
 ### Added

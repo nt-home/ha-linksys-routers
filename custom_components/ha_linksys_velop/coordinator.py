@@ -47,6 +47,7 @@ from .const import (
 from .domain.errors import (
     AccountLockedError,
     CannotConnectError,
+    HostNotFoundError,
     InvalidAuthError,
     NotPrimaryNodeError,
     OperationInProgressError,
@@ -166,7 +167,12 @@ class VelopCoordinator(DataUpdateCoordinator[HubSnapshot]):
                 return self.data
             self._register_failure()
             raise UpdateFailed(
-                translation_domain=DOMAIN, translation_key="cannot_connect"
+                translation_domain=DOMAIN,
+                translation_key=(
+                    "cannot_resolve"
+                    if isinstance(exc, HostNotFoundError)
+                    else "cannot_connect"
+                ),
             ) from exc
         except VelopError as exc:
             self._register_failure()

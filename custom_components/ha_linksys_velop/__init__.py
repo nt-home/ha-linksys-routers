@@ -28,6 +28,7 @@ from .const import (
 from .coordinator import VelopConfigEntry, VelopCoordinator
 from .domain.errors import (
     AccountLockedError,
+    HostNotFoundError,
     InvalidAuthError,
     NotPrimaryNodeError,
     SecretUnavailableError,
@@ -99,7 +100,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: VelopConfigEntry) -> boo
         ) from exc
     except VelopError as exc:
         raise ConfigEntryNotReady(
-            translation_domain=DOMAIN, translation_key="cannot_connect"
+            translation_domain=DOMAIN,
+            translation_key=(
+                "cannot_resolve"
+                if isinstance(exc, HostNotFoundError)
+                else "cannot_connect"
+            ),
         ) from exc
     if identity.serial != entry.unique_id:
         raise ConfigEntryNotReady(

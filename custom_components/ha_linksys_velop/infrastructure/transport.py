@@ -14,6 +14,7 @@ from ..domain.errors import (
     AccountLockedError,
     CannotConnectError,
     ConnectionTimeoutError,
+    HostNotFoundError,
     InvalidAuthError,
     JnapResultError,
     NotPrimaryNodeError,
@@ -144,6 +145,10 @@ class JnapTransport:
                 raw = await _read_limited(resp)
         except TimeoutError as exc:
             raise ConnectionTimeoutError from exc
+        except aiohttp.ClientConnectorDNSError as exc:
+            # A name that does not resolve is a DNS problem on the Home
+            # Assistant side, not a router problem: report it distinctly.
+            raise HostNotFoundError from exc
         except aiohttp.ClientError as exc:
             raise CannotConnectError from exc
         try:

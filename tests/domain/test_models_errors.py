@@ -89,6 +89,7 @@ def test_enums() -> None:
 def test_error_hierarchy() -> None:
     """Errors derive from VelopError with expected relationships."""
     assert issubclass(errors.ConnectionTimeoutError, errors.CannotConnectError)
+    assert issubclass(errors.HostNotFoundError, errors.CannotConnectError)
     assert issubclass(errors.UnknownActionError, errors.JnapResultError)
     for cls in (
         errors.CannotConnectError,
