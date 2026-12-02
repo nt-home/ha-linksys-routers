@@ -4,6 +4,12 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [1.3.3] - 2026-12-02
+
+### Added
+
+- The add-hub form now logs the HTTP status and content type of an answer that is not JNAP ("The address did not answer like a Linksys Velop"), so the cause, such as a proxy returning HTTP 503, can be read from the Home Assistant log
+
 ## [1.3.2] - 2026-12-02
 
 ### Added

@@ -398,10 +398,19 @@ async def test_http_status(
         await make(session, emulator).async_call(WAN)
 
 
+async def test_unsupported_error_names_the_http_status(
+    session: aiohttp.ClientSession, emulator: Emulator
+) -> None:
+    """The error carries the HTTP status so the cause can be logged."""
+    emulator.status_override = 503
+    with pytest.raises(UnsupportedDeviceError, match="HTTP 503"):
+        await make(session, emulator).async_call(WAN)
+
+
 async def test_invalid_json(session: aiohttp.ClientSession, emulator: Emulator) -> None:
     """Invalid JSON is UnsupportedDevice."""
     emulator.raw_override = b"<html>not json</html>"
-    with pytest.raises(UnsupportedDeviceError):
+    with pytest.raises(UnsupportedDeviceError, match="not JSON"):
         await make(session, emulator).async_call(WAN)
 
 

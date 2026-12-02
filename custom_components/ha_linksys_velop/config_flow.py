@@ -151,6 +151,7 @@ def _error_key(exc: VelopError) -> str:
     if isinstance(exc, AccountLockedError):
         return "account_locked"
     if isinstance(exc, UnsupportedDeviceError):
+        _LOGGER.warning("The address did not answer like a Velop: %s", exc or "n/a")
         return "unsupported_device"
     if isinstance(exc, NotPrimaryNodeError):
         return "not_primary_node"

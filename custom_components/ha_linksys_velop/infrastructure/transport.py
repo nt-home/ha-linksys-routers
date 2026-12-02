@@ -141,7 +141,10 @@ class JnapTransport:
                 if resp.status in (401, 403):
                     raise InvalidAuthError
                 if resp.status != 200:
-                    raise UnsupportedDeviceError
+                    raise UnsupportedDeviceError(
+                        f"HTTP {resp.status} ({resp.content_type})"
+                    )
+                content_type = resp.content_type
                 raw = await _read_limited(resp)
         except TimeoutError as exc:
             raise ConnectionTimeoutError from exc
@@ -154,7 +157,9 @@ class JnapTransport:
         try:
             return json.loads(raw)
         except (ValueError, RecursionError) as exc:
-            raise UnsupportedDeviceError from exc
+            raise UnsupportedDeviceError(
+                f"HTTP 200 but not JSON ({content_type})"
+            ) from exc
 
     async def async_call(
         self,
