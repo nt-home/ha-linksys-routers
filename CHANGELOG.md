@@ -4,6 +4,12 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [1.3.4] - 2026-12-02
+
+### Added
+
+- The rejected-address warning now also names the address that answered and its `Server` header, so a reverse proxy sending its own error page (for example HTTP 502) can be told apart from the router
+
 ## [1.3.3] - 2026-12-02
 
 ### Added

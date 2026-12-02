@@ -141,9 +141,7 @@ class JnapTransport:
                 if resp.status in (401, 403):
                     raise InvalidAuthError
                 if resp.status != 200:
-                    raise UnsupportedDeviceError(
-                        f"HTTP {resp.status} ({resp.content_type})"
-                    )
+                    raise UnsupportedDeviceError(_describe(resp))
                 content_type = resp.content_type
                 raw = await _read_limited(resp)
         except TimeoutError as exc:
@@ -186,6 +184,19 @@ class JnapTransport:
             ACTION_TRANSACTION, body, authenticated=authenticated, host=None
         )
         return _parse_transaction(data, len(actions))
+
+
+def _describe(resp: aiohttp.ClientResponse) -> str:
+    """Describe an unexpected answer: status, type, answering address, server."""
+    peer = None
+    if resp.connection is not None and resp.connection.transport is not None:
+        peer = resp.connection.transport.get_extra_info("peername")
+    address = peer[0] if peer else "unknown"
+    server = resp.headers.get("Server", "none")
+    return (
+        f"HTTP {resp.status} ({resp.content_type}) "
+        f"from {address}, Server header: {server}"
+    )
 
 
 async def _read_limited(resp: aiohttp.ClientResponse) -> bytes:

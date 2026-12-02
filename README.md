@@ -1,6 +1,6 @@
 # Linksys Velop for Home Assistant
 
-![Language](https://img.shields.io/badge/language-Python-blue) ![Version](https://img.shields.io/badge/version-1.3.3-informational) ![License](https://img.shields.io/badge/license-MIT-green) ![Build](https://img.shields.io/github/actions/workflow/status/nt-home/ha-linksys-velop/ci.yml)
+![Language](https://img.shields.io/badge/language-Python-blue) ![Version](https://img.shields.io/badge/version-1.3.4-informational) ![License](https://img.shields.io/badge/license-MIT-green) ![Build](https://img.shields.io/github/actions/workflow/status/nt-home/ha-linksys-velop/ci.yml)
 
 Local control of a Linksys Velop MX-series mesh (built for the MX2000 / Atlas 6, compatible with other MX models) over the JNAP HTTP API. No cloud. Not affiliated with Linksys.
 
@@ -61,7 +61,7 @@ Local control of a Linksys Velop MX-series mesh (built for the MX2000 / Atlas 6,
 
 Home Assistant 2026.11+: open **Settings → Marketplace → Add from link**, enter this repository, then select **Install**. Older versions: add it as a HACS custom repository with category _Integration_.
 
-Updates reach Home Assistant only through a published GitHub release. Pushing a tag such as `v1.3.3` runs the **Release** workflow, which checks the tag against the manifest version and publishes the release with the matching `CHANGELOG.md` section as its notes. After a release, open **Settings → Updates**, install the update and restart Home Assistant. The new entities (for example **Availability**) appear after the restart. A repository added from a link is checked for new releases every 48 hours.
+Updates reach Home Assistant only through a published GitHub release. Pushing a tag such as `v1.3.4` runs the **Release** workflow, which checks the tag against the manifest version and publishes the release with the matching `CHANGELOG.md` section as its notes. After a release, open **Settings → Updates**, install the update and restart Home Assistant. The new entities (for example **Availability**) appear after the restart. A repository added from a link is checked for new releases every 48 hours.
 
 For development, install the tooling:
 
