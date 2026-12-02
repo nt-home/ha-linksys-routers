@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.core import Event, HomeAssistant
+from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -46,7 +46,12 @@ async def _setup(hass: HomeAssistant, entry: MockConfigEntry) -> VelopCoordinato
 
 def _capture(hass: HomeAssistant) -> list[Event]:
     events: list[Event] = []
-    hass.bus.async_listen(EVENT_BUS_NAME, events.append)
+
+    @callback
+    def _record(event: Event) -> None:
+        events.append(event)
+
+    hass.bus.async_listen(EVENT_BUS_NAME, _record)
     return events
 
 

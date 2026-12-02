@@ -130,7 +130,9 @@ class VelopClient:
         backhaul = mapper.map_backhaul(backhaul_resp.output) if backhaul_resp.ok else {}
         if not devices_resp.ok:
             # An empty list would look like every child node leaving the mesh.
-            raise CannotConnectError
+            raise CannotConnectError(
+                f"the device list was refused ({devices_resp.result})"
+            )
         nodes, clients = mapper.map_devices(
             devices_resp.output,
             backhaul,

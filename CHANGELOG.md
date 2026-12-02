@@ -4,6 +4,23 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [1.3.5] - 2026-12-02
+
+### Added
+
+- The reason a hub cannot be reached now ends the "Could not reach the router" message, in the Home Assistant log, the setup retry reason and the add-hub form log: the HTTP status and answering address of a proxy reply, a closed connection, a TLS error, the operating-system error of a refused connection, or the JNAP result code of a refused device list
+- A redirect answer now names the target scheme and host, so a proxy rule such as HTTP to HTTPS can be recognised
+- Tests for the repeat of a read, the writes that are never repeated, the named causes, the setup and refresh messages and a proxy error in the add-hub form
+
+### Changed
+
+- An HTTP 502, 503 or 504 answer, such as a reverse proxy sends when its idle connection to the router was closed, is now a reachability problem (`cannot_connect`) instead of an unsupported device
+- Bump the integration version to 1.3.5 in the manifest, `pyproject.toml` and the README badge
+
+### Fixed
+
+- Every entity going unavailable after a single dropped connection or proxy gateway error: aiohttp repeats only idempotent methods and every JNAP call is a POST, so one stale connection behind a reverse proxy failed the whole refresh. A read is now repeated once at once; a reboot or other write is never repeated, and an authentication answer, a timeout or a refused connection is not repeated
+
 ## [1.3.4] - 2026-12-02
 
 ### Added
@@ -231,7 +248,11 @@ First stable release.
 - `reboot_node` and `refresh_now` actions, redacted diagnostics, repair issue for locked admin accounts.
 - Emulated JNAP router test harness (router mode, bridge mode, self-signed HTTPS, failure modes).
 
-[Unreleased]: https://github.com/nt-home/ha-linksys-velop/compare/v1.3.1...HEAD
+[Unreleased]: https://github.com/nt-home/ha-linksys-velop/compare/v1.3.5...HEAD
+[1.3.5]: https://github.com/nt-home/ha-linksys-velop/compare/v1.3.4...v1.3.5
+[1.3.4]: https://github.com/nt-home/ha-linksys-velop/compare/v1.3.3...v1.3.4
+[1.3.3]: https://github.com/nt-home/ha-linksys-velop/compare/v1.3.2...v1.3.3
+[1.3.2]: https://github.com/nt-home/ha-linksys-velop/compare/v1.3.1...v1.3.2
 [1.3.1]: https://github.com/nt-home/ha-linksys-velop/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/nt-home/ha-linksys-velop/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/nt-home/ha-linksys-velop/compare/v1.1.0...v1.2.0

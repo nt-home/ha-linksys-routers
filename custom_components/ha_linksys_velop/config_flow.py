@@ -145,6 +145,7 @@ def _error_key(exc: VelopError) -> str:
     if isinstance(exc, HostNotFoundError):
         return "cannot_resolve"
     if isinstance(exc, CannotConnectError):
+        _LOGGER.warning("Could not reach the router: %s", exc or "no detail")
         return "cannot_connect"
     if isinstance(exc, InvalidAuthError):
         return "invalid_auth"

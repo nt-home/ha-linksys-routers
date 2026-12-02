@@ -36,6 +36,15 @@ def allow_loopback(socket_enabled: None) -> Generator[None]:
         yield
 
 
+@pytest.fixture(autouse=True)
+def no_retry_delay() -> Generator[None]:
+    """Repeat a failed read at once instead of waiting a second."""
+    with patch(
+        "custom_components.ha_linksys_velop.infrastructure.transport.RETRY_DELAY", 0
+    ):
+        yield
+
+
 @pytest.fixture
 async def emulator() -> AsyncGenerator[Emulator]:
     """Run a router-mode three-node emulator."""

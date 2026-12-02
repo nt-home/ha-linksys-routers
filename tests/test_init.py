@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import logging
+
+import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
@@ -39,3 +42,52 @@ async def test_setup_and_unload(
 
     assert await hass.config_entries.async_unload(mock_entry.entry_id)
     assert mock_entry.state is ConfigEntryState.NOT_LOADED
+
+
+async def test_setup_retry_names_the_cause(
+    hass: HomeAssistant, mock_entry: MockConfigEntry, emulator: Emulator
+) -> None:
+    """A proxy answer at setup shows why the router could not be reached."""
+    emulator.status_override = 502
+    mock_entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(mock_entry.entry_id)
+    await hass.async_block_till_done()
+    assert mock_entry.state is ConfigEntryState.SETUP_RETRY
+    assert mock_entry.error_reason_translation_key == "cannot_connect"
+    placeholders = mock_entry.error_reason_translation_placeholders or {}
+    assert "HTTP 502" in placeholders["reason"]
+
+
+async def test_refresh_failure_names_the_cause(
+    hass: HomeAssistant,
+    mock_entry: MockConfigEntry,
+    emulator: Emulator,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The one log line written when the hub is lost carries the cause."""
+    mock_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(mock_entry.entry_id)
+    await hass.async_block_till_done()
+    emulator.fail_next = ["drop", "drop"]
+    with caplog.at_level(logging.WARNING):
+        await mock_entry.runtime_data.async_refresh()
+    assert not mock_entry.runtime_data.last_update_success
+    assert "Could not reach the router: the server closed the connection" in caplog.text
+
+
+async def test_one_transient_failure_keeps_entities_available(
+    hass: HomeAssistant, mock_entry: MockConfigEntry, emulator: Emulator
+) -> None:
+    """A proxy hiccup is absorbed by the repeat: nothing goes unavailable."""
+    mock_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(mock_entry.entry_id)
+    await hass.async_block_till_done()
+    emulator.fail_next = ["502"]
+    await mock_entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    assert mock_entry.runtime_data.last_update_success
+    states = [
+        s.state for s in hass.states.async_all() if s.entity_id.startswith("sensor.")
+    ]
+    assert states
+    assert "unavailable" not in states

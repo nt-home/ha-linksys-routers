@@ -309,8 +309,19 @@ async def test_fast_devices_failure_is_not_an_empty_mesh(
 ) -> None:
     """A failed device list fails the refresh instead of dropping every node."""
     emulator.unknown_actions.add(f"{JNAP_BASE}devicelist/GetDevices")
-    with pytest.raises(CannotConnectError):
+    with pytest.raises(
+        CannotConnectError, match=r"device list was refused \(_ErrorUnknownAction\)"
+    ):
         await client_for(session, emulator).async_fetch_fast(IDENTITY)
+
+
+async def test_fast_survives_one_transient_gateway_error(
+    session: aiohttp.ClientSession, emulator: Emulator
+) -> None:
+    """A proxy 502 on the refresh is repeated once and the refresh succeeds."""
+    emulator.fail_next = ["502"]
+    snap = await client_for(session, emulator).async_fetch_fast(IDENTITY)
+    assert len(snap.nodes) == 3
 
 
 async def test_fast_missing_primary_prepended(

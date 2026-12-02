@@ -8,7 +8,7 @@ import random
 import time
 from dataclasses import replace
 from datetime import timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import callback
@@ -75,6 +75,22 @@ _LOGGER = logging.getLogger(__name__)
 _ROLE_LABEL = {NodeRole.PRIMARY: "primary node", NodeRole.CHILD: "child node"}
 
 type VelopConfigEntry = ConfigEntry[VelopCoordinator]
+
+
+def failure_translation(exc: VelopError) -> dict[str, Any]:
+    """Return the translated message arguments for a failed connection.
+
+    The cause travels in the message, which Home Assistant logs once when the
+    hub is lost, so a proxy answer, a TLS failure and a DNS failure can be
+    told apart instead of all reading "could not reach the router".
+    """
+    return {
+        "translation_domain": DOMAIN,
+        "translation_key": (
+            "cannot_resolve" if isinstance(exc, HostNotFoundError) else "cannot_connect"
+        ),
+        "translation_placeholders": {"reason": str(exc) or type(exc).__name__},
+    }
 
 
 class VelopCoordinator(DataUpdateCoordinator[HubSnapshot]):
@@ -166,19 +182,10 @@ class VelopCoordinator(DataUpdateCoordinator[HubSnapshot]):
                 )
                 return self.data
             self._register_failure()
-            raise UpdateFailed(
-                translation_domain=DOMAIN,
-                translation_key=(
-                    "cannot_resolve"
-                    if isinstance(exc, HostNotFoundError)
-                    else "cannot_connect"
-                ),
-            ) from exc
+            raise UpdateFailed(**failure_translation(exc)) from exc
         except VelopError as exc:
             self._register_failure()
-            raise UpdateFailed(
-                translation_domain=DOMAIN, translation_key="cannot_connect"
-            ) from exc
+            raise UpdateFailed(**failure_translation(exc)) from exc
         ir.async_delete_issue(
             self.hass, DOMAIN, f"{ISSUE_ACCOUNT_LOCKED}_{self.identity.serial}"
         )

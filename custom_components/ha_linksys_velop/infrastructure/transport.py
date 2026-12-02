@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 import logging
@@ -9,6 +10,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 import aiohttp
+from yarl import URL
 
 from ..domain.errors import (
     AccountLockedError,
@@ -35,11 +37,20 @@ MAX_BODY_BYTES = 2 * 1024 * 1024
 CONNECT_TIMEOUT = 5
 TOTAL_TIMEOUT = 10
 USERNAME = "admin"
+# A reverse proxy answers 502/503/504 itself when its idle connection to the
+# router was closed or the router restarted a moment ago; a read is repeated
+# once, a write never.
+RETRY_DELAY = 1.0
+_GATEWAY_STATUSES = frozenset({502, 503, 504})
 
 RESULT_OK = "OK"
 _AUTH_RESULTS = frozenset({"_ErrorUnauthorized", "ErrorInvalidAdminPassword"})
 _LOCK_RESULTS = frozenset({"ErrorAdminAccountLocked", "ErrorPasswordCheckDelayed"})
 _IN_PROGRESS_RESULT = "ErrorAutoChannelSelectionAlreadyInProgress"
+
+
+class _TransientError(CannotConnectError):
+    """A failure a repeated read may get past (dropped or gateway-refused)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -121,6 +132,32 @@ class JnapTransport:
         *,
         authenticated: bool,
         host: str | None,
+        read_only: bool,
+    ) -> Any:
+        """Send one request, repeating a read once after a transient failure.
+
+        aiohttp repeats only idempotent methods after a dropped keep-alive
+        connection, and every JNAP call is a POST. A read is safe to repeat
+        (RFC 9110, section 9.2.2); a write such as a reboot is never repeated.
+        """
+        try:
+            return await self._send(
+                action, body, authenticated=authenticated, host=host
+            )
+        except _TransientError as exc:
+            if not read_only:
+                raise
+            _LOGGER.debug("Repeating a read after: %s", exc)
+        await asyncio.sleep(RETRY_DELAY)
+        return await self._send(action, body, authenticated=authenticated, host=host)
+
+    async def _send(
+        self,
+        action: str,
+        body: object,
+        *,
+        authenticated: bool,
+        host: str | None,
     ) -> Any:
         headers = {
             "Content-Type": "application/json",
@@ -140,18 +177,26 @@ class JnapTransport:
             ) as resp:
                 if resp.status in (401, 403):
                     raise InvalidAuthError
+                if resp.status in _GATEWAY_STATUSES:
+                    raise _TransientError(_describe(resp))
                 if resp.status != 200:
                     raise UnsupportedDeviceError(_describe(resp))
                 content_type = resp.content_type
                 raw = await _read_limited(resp)
         except TimeoutError as exc:
-            raise ConnectionTimeoutError from exc
+            raise ConnectionTimeoutError(
+                f"no answer within {TOTAL_TIMEOUT} seconds"
+            ) from exc
         except aiohttp.ClientConnectorDNSError as exc:
             # A name that does not resolve is a DNS problem on the Home
             # Assistant side, not a router problem: report it distinctly.
-            raise HostNotFoundError from exc
+            raise HostNotFoundError(_reason(exc)) from exc
         except aiohttp.ClientError as exc:
-            raise CannotConnectError from exc
+            if isinstance(exc, _STALE_ERRORS) and not isinstance(
+                exc, aiohttp.ClientConnectorError
+            ):
+                raise _TransientError(_reason(exc)) from exc
+            raise CannotConnectError(_reason(exc)) from exc
         try:
             return json.loads(raw)
         except (ValueError, RecursionError) as exc:
@@ -169,7 +214,11 @@ class JnapTransport:
     ) -> Mapping[str, Any]:
         """Run one action and return its output, raising on a non-OK result."""
         data = await self._post(
-            action, dict(request or {}), authenticated=authenticated, host=host
+            action,
+            dict(request or {}),
+            authenticated=authenticated,
+            host=host,
+            read_only=_is_read(action),
         )
         response = _parse_single(data)
         raise_for_result(response.result)
@@ -181,9 +230,36 @@ class JnapTransport:
         """Run several actions in one request, returning one response each."""
         body = [{"action": a.action, "request": dict(a.request or {})} for a in actions]
         data = await self._post(
-            ACTION_TRANSACTION, body, authenticated=authenticated, host=None
+            ACTION_TRANSACTION,
+            body,
+            authenticated=authenticated,
+            host=None,
+            read_only=all(_is_read(a.action) for a in actions),
         )
         return _parse_transaction(data, len(actions))
+
+
+_STALE_ERRORS = (aiohttp.ServerDisconnectedError, aiohttp.ClientOSError)
+
+
+def _is_read(action: str) -> bool:
+    """Return True for a JNAP read: its name starts with ``Get``."""
+    return action.rsplit("/", 1)[-1].startswith("Get")
+
+
+def _reason(exc: aiohttp.ClientError) -> str:
+    """Return a short, secret-free cause for a failed connection."""
+    if isinstance(exc, aiohttp.ServerDisconnectedError):
+        return "the server closed the connection"
+    cause = getattr(exc, "os_error", exc)
+    detail = (
+        cause.strerror
+        if isinstance(cause, OSError) and cause.strerror
+        else type(cause).__name__
+    )
+    if isinstance(exc, aiohttp.ClientSSLError):
+        return f"TLS error: {detail}"
+    return str(detail)
 
 
 def _describe(resp: aiohttp.ClientResponse) -> str:
@@ -193,10 +269,20 @@ def _describe(resp: aiohttp.ClientResponse) -> str:
         peer = resp.connection.transport.get_extra_info("peername")
     address = peer[0] if peer else "unknown"
     server = resp.headers.get("Server", "none")
-    return (
+    text = (
         f"HTTP {resp.status} ({resp.content_type}) "
         f"from {address}, Server header: {server}"
     )
+    if 300 <= resp.status < 400 and (location := resp.headers.get("Location")):
+        # Scheme and host only: a redirect is a proxy rule, and the path may
+        # carry data that does not belong in a log.
+        target = URL(location)
+        text += (
+            f", redirects to {target.scheme}://{target.host}"
+            if target.is_absolute()
+            else ", redirects to another path on the same host"
+        )
+    return text
 
 
 async def _read_limited(resp: aiohttp.ClientResponse) -> bytes:
@@ -239,12 +325,14 @@ def _parse_transaction(data: object, expected: int) -> list[JnapResponse]:
     if not isinstance(raw, list):
         # No per-action results: the top-level code is the only signal.
         raise_for_result(result)
-        raise UnsupportedDeviceError
+        raise UnsupportedDeviceError("transaction answer has no results list")
     # The hub sets a generic top-level "Error" whenever any single action
     # fails, so the per-action results are authoritative.
     if len(raw) != expected:
         raise_for_result(result)
-        raise UnsupportedDeviceError
+        raise UnsupportedDeviceError(
+            f"transaction answered {len(raw)} results for {expected} actions"
+        )
     responses: list[JnapResponse] = []
     for item in raw:
         if not isinstance(item, dict):
