@@ -121,7 +121,7 @@
       "message": "The configured address is not the primary node."
     },
     "cannot_connect": {
-      "message": "Could not reach the router."
+      "message": "Could not reach the router: {reason}."
     },
     "cannot_resolve": {
       "message": "Home Assistant could not resolve the router's host name. Check Home Assistant's DNS settings, or use the router's IP address."

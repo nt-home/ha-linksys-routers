@@ -254,6 +254,7 @@ async def test_wrapped_body_rejected(
         {"actions": [{"action": WAN, "request": {}}]},
         authenticated=True,
         host=None,
+        read_only=True,
     )
     assert data == {"result": "_ErrorInvalidInput"}
     with pytest.raises(JnapResultError):
@@ -402,9 +403,151 @@ async def test_unsupported_error_names_the_http_status(
     session: aiohttp.ClientSession, emulator: Emulator
 ) -> None:
     """The error carries the HTTP status so the cause can be logged."""
-    emulator.status_override = 503
-    with pytest.raises(UnsupportedDeviceError, match="HTTP 503"):
+    emulator.status_override = 404
+    with pytest.raises(UnsupportedDeviceError, match="HTTP 404"):
         await make(session, emulator).async_call(WAN)
+
+
+@pytest.mark.parametrize("status", [502, 503, 504])
+async def test_gateway_status_is_a_connection_error(
+    session: aiohttp.ClientSession, emulator: Emulator, status: int
+) -> None:
+    """A proxy's 502/503/504 means the router is out of reach, not unsupported."""
+    emulator.status_override = status
+    with pytest.raises(CannotConnectError, match=f"HTTP {status}"):
+        await make(session, emulator).async_call(WAN)
+
+
+# one repeat of a read ---------------------------------------------------------
+
+
+@pytest.mark.parametrize("outcome", ["502", "503", "504", "drop"])
+async def test_read_is_repeated_once_after_a_transient_failure(
+    session: aiohttp.ClientSession, emulator: Emulator, outcome: str
+) -> None:
+    """A gateway error or dropped connection on a read succeeds on the repeat."""
+    emulator.fail_next = [outcome]
+    out = await make(session, emulator).async_call(GET_INFO, authenticated=False)
+    assert out["serialNumber"]
+    assert emulator.fail_next == []
+
+
+async def test_read_transaction_is_repeated_once(
+    session: aiohttp.ClientSession, emulator: Emulator
+) -> None:
+    """A transaction made only of reads is repeated too."""
+    emulator.fail_next = ["502"]
+    res = await make(session, emulator).async_transaction([JnapAction(GET_DEVICES)])
+    assert res[0].ok
+
+
+async def test_read_is_repeated_only_once(
+    session: aiohttp.ClientSession, emulator: Emulator
+) -> None:
+    """A second failure is reported, and no third request is sent."""
+    emulator.fail_next = ["502", "502", "502"]
+    with pytest.raises(CannotConnectError, match="HTTP 502"):
+        await make(session, emulator).async_call(GET_INFO, authenticated=False)
+    assert emulator.fail_next == ["502"]
+
+
+@pytest.mark.parametrize("outcome", ["502", "drop"])
+async def test_write_is_never_repeated(
+    session: aiohttp.ClientSession, emulator: Emulator, outcome: str
+) -> None:
+    """A reboot or other write is sent once: it may have been applied."""
+    emulator.fail_next = [outcome, "502"]
+    with pytest.raises(CannotConnectError):
+        await make(session, emulator).async_call(f"{JNAP_BASE}core/Reboot")
+    assert emulator.fail_next == ["502"]
+
+
+async def test_transaction_with_a_write_is_never_repeated(
+    session: aiohttp.ClientSession, emulator: Emulator
+) -> None:
+    """One write among reads makes the whole transaction single-shot."""
+    emulator.fail_next = ["502", "502"]
+    with pytest.raises(CannotConnectError):
+        await make(session, emulator).async_transaction(
+            [JnapAction(GET_DEVICES), JnapAction(f"{JNAP_BASE}core/Reboot")]
+        )
+    assert emulator.fail_next == ["502"]
+
+
+async def test_rejected_credentials_are_not_repeated(
+    session: aiohttp.ClientSession, emulator: Emulator
+) -> None:
+    """An authentication answer is final: one attempt per refresh (REQ-SEC-06)."""
+    emulator.fail_next = ["401", "502"]
+    with pytest.raises(InvalidAuthError):
+        await make(session, emulator).async_call(GET_INFO)
+    assert emulator.fail_next == ["502"]
+
+
+async def test_refused_connection_and_timeout_are_not_repeated(
+    session: aiohttp.ClientSession, emulator: Emulator
+) -> None:
+    """Only a failure the proxy or a stale connection causes is worth a repeat."""
+    async with serve(_ok_handler) as server:
+        port = server.port
+    closed = JnapTransport(session, "127.0.0.1", port, use_ssl=False, password="x")
+    with (
+        patch.object(session, "post", wraps=session.post) as post,
+        pytest.raises(CannotConnectError),
+    ):
+        await closed.async_call(WAN)
+    assert post.call_count == 1
+    emulator.delay = 1.0
+    with (
+        patch.object(tr, "TOTAL_TIMEOUT", 0.1),
+        patch.object(session, "post", wraps=session.post) as post,
+        pytest.raises(ConnectionTimeoutError, match="no answer"),
+    ):
+        await make(session, emulator).async_call(WAN)
+    assert post.call_count == 1
+
+
+# the cause is named -----------------------------------------------------------
+
+
+async def test_dropped_connection_reason(
+    session: aiohttp.ClientSession, emulator: Emulator
+) -> None:
+    """A connection closed without an answer says so."""
+    emulator.fail_next = ["drop", "drop"]
+    with pytest.raises(CannotConnectError, match="server closed the connection"):
+        await make(session, emulator).async_call(GET_INFO, authenticated=False)
+
+
+async def test_refused_connection_reason(session: aiohttp.ClientSession) -> None:
+    """A refused connection names the operating-system error."""
+    async with serve(_ok_handler) as server:
+        port = server.port
+    client = JnapTransport(session, "127.0.0.1", port, use_ssl=False, password="x")
+    with pytest.raises(CannotConnectError) as info:
+        await client.async_call(WAN)
+    assert str(info.value)
+
+
+async def test_tls_failure_reason(session: aiohttp.ClientSession) -> None:
+    """A failed TLS handshake is reported as a TLS error."""
+    error = aiohttp.ClientConnectorSSLError(MagicMock(), OSError(0, "handshake"))
+    client = JnapTransport(session, "router.invalid", 443, use_ssl=True, password="x")
+    with (
+        patch.object(session, "post", side_effect=error),
+        pytest.raises(CannotConnectError, match="TLS error: handshake"),
+    ):
+        await client.async_call(WAN)
+
+
+async def test_reason_without_an_os_message(session: aiohttp.ClientSession) -> None:
+    """An error with no operating-system text falls back to its class name."""
+    client = JnapTransport(session, "router.invalid", 443, use_ssl=True, password="x")
+    with (
+        patch.object(session, "post", side_effect=aiohttp.ClientPayloadError()),
+        pytest.raises(CannotConnectError, match="ClientPayloadError"),
+    ):
+        await client.async_call(WAN)
 
 
 async def test_invalid_json(session: aiohttp.ClientSession, emulator: Emulator) -> None:
@@ -490,9 +633,35 @@ async def test_no_redirects_followed(session: aiohttp.ClientSession) -> None:
         client = JnapTransport(
             session, "127.0.0.1", server.port, use_ssl=False, password="x"
         )
-        with pytest.raises(UnsupportedDeviceError):
+        with pytest.raises(
+            UnsupportedDeviceError, match="another path on the same host"
+        ):
             await client.async_call(WAN)
         assert hits == []
+    finally:
+        await server.close()
+
+
+async def test_absolute_redirect_names_its_target(
+    session: aiohttp.ClientSession,
+) -> None:
+    """An https redirect from a proxy names the scheme and host, not the path."""
+
+    async def redirect(request: web.Request) -> web.Response:
+        raise web.HTTPMovedPermanently("https://router.example/secret/path?x=1")
+
+    app = web.Application()
+    app.router.add_post("/JNAP/", redirect)
+    server = TestServer(app, host="127.0.0.1")
+    await server.start_server()
+    try:
+        client = JnapTransport(
+            session, "127.0.0.1", server.port, use_ssl=False, password="x"
+        )
+        with pytest.raises(
+            UnsupportedDeviceError, match=r"redirects to https://router\.example$"
+        ):
+            await client.async_call(WAN)
     finally:
         await server.close()
 

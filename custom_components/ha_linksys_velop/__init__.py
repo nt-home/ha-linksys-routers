@@ -25,10 +25,9 @@ from .const import (
     PLATFORMS,
     ROUTER_ONLY_KEYS,
 )
-from .coordinator import VelopConfigEntry, VelopCoordinator
+from .coordinator import VelopConfigEntry, VelopCoordinator, failure_translation
 from .domain.errors import (
     AccountLockedError,
-    HostNotFoundError,
     InvalidAuthError,
     NotPrimaryNodeError,
     SecretUnavailableError,
@@ -99,14 +98,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: VelopConfigEntry) -> boo
             translation_domain=DOMAIN, translation_key="not_primary_node"
         ) from exc
     except VelopError as exc:
-        raise ConfigEntryNotReady(
-            translation_domain=DOMAIN,
-            translation_key=(
-                "cannot_resolve"
-                if isinstance(exc, HostNotFoundError)
-                else "cannot_connect"
-            ),
-        ) from exc
+        raise ConfigEntryNotReady(**failure_translation(exc)) from exc
     if identity.serial != entry.unique_id:
         raise ConfigEntryNotReady(
             translation_domain=DOMAIN, translation_key="wrong_hub"

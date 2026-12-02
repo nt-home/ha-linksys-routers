@@ -86,6 +86,9 @@ class Emulator:
     require_auth_for_info: bool = False
     raw_override: bytes | None = None
     status_override: int | None = None
+    # One entry per request, consumed in order: an HTTP status ("502") or
+    # "drop" to close the connection without answering, like a proxy would.
+    fail_next: list[str] = field(default_factory=list)
     delay: float = 0.0
     drop_on_reboot: bool = False
     calls: list[tuple[str, bool]] = field(default_factory=list)
@@ -289,6 +292,13 @@ class Emulator:
     async def _handle(self, request: web.Request) -> web.Response:
         if self.delay:
             await asyncio.sleep(self.delay)
+        if self.fail_next:
+            outcome = self.fail_next.pop(0)
+            if outcome == "drop":
+                assert request.transport is not None
+                request.transport.close()
+                return web.Response()
+            return web.Response(status=int(outcome))
         if self.status_override is not None:
             return web.Response(status=self.status_override)
         if self.raw_override is not None:

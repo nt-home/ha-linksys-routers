@@ -231,12 +231,23 @@ async def test_user_flow_account_locked(
 
 
 async def test_user_flow_cannot_connect(
-    hass: HomeAssistant, emulator: Emulator
+    hass: HomeAssistant, emulator: Emulator, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """A closed port gives cannot_connect."""
+    """A closed port gives cannot_connect and the log names the cause."""
     result = await _submit_user(hass, emulator, **{CONF_PORT: _closed_port()})
     assert result["errors"] == {"base": "cannot_connect"}
+    assert "Could not reach the router:" in caplog.text
     _assert_no_secret(result)
+
+
+async def test_user_flow_proxy_error_is_cannot_connect(
+    hass: HomeAssistant, emulator: Emulator, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A proxy answering 503 is a reachability problem, not an unsupported device."""
+    emulator.status_override = 503
+    result = await _submit_user(hass, emulator)
+    assert result["errors"] == {"base": "cannot_connect"}
+    assert "HTTP 503" in caplog.text
 
 
 async def test_user_flow_unresolvable_host(
