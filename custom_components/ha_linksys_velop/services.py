@@ -11,6 +11,8 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.service import async_register_admin_service
 
+from .application.audit import audit
+from .application.credentials import async_rotate_key
 from .const import (
     DOMAIN,
     REBOOT_WAIT_DEFAULT_SECONDS,
@@ -18,7 +20,9 @@ from .const import (
     REBOOT_WAIT_MIN_SECONDS,
     SERVICE_REBOOT_NODE,
     SERVICE_REFRESH_NOW,
+    SERVICE_ROTATE_KEY,
 )
+from .domain.errors import SecretUnavailableError
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant, ServiceCall
@@ -91,9 +95,22 @@ async def _async_refresh_now(call: ServiceCall) -> None:
         await coordinator.async_request_refresh()
 
 
+async def _async_rotate_key(call: ServiceCall) -> None:
+    user_id = call.context.user_id
+    try:
+        await async_rotate_key(call.hass)
+    except SecretUnavailableError as exc:
+        audit("key_rotation", "failure", None, user_id)
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="secret_unavailable"
+        ) from exc
+    audit("key_rotation", "success", None, user_id)
+
+
 def async_register_actions(hass: HomeAssistant) -> None:
-    """Register the reboot (admin only) and refresh actions."""
+    """Register every action, all administrator only."""
     async_register_admin_service(
         hass, DOMAIN, SERVICE_REBOOT_NODE, _async_reboot_node, _REBOOT_SCHEMA
     )
-    hass.services.async_register(DOMAIN, SERVICE_REFRESH_NOW, _async_refresh_now)
+    async_register_admin_service(hass, DOMAIN, SERVICE_REFRESH_NOW, _async_refresh_now)
+    async_register_admin_service(hass, DOMAIN, SERVICE_ROTATE_KEY, _async_rotate_key)

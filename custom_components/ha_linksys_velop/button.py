@@ -31,6 +31,7 @@ class VelopRebootButton(VelopEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         """Reboot the node through the coordinator use case."""
+        await self.async_require_admin()
         await self.coordinator.async_reboot_node(self._serial, self._context)
 
 
@@ -43,7 +44,8 @@ class VelopChannelScanButton(VelopEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         """Start the scan through the coordinator use case."""
-        await self.coordinator.async_start_channel_scan()
+        await self.async_require_admin()
+        await self.coordinator.async_start_channel_scan(self._context)
 
 
 class VelopSpeedTestButton(VelopEntity, ButtonEntity):
@@ -55,7 +57,8 @@ class VelopSpeedTestButton(VelopEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         """Start the speed check through the coordinator use case."""
-        await self.coordinator.async_start_speed_test()
+        await self.async_require_admin()
+        await self.coordinator.async_start_speed_test(self._context)
 
 
 def _factory(coordinator: VelopCoordinator, node: Node) -> list[Entity]:

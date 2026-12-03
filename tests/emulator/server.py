@@ -90,6 +90,8 @@ class Emulator:
     # "drop" to close the connection without answering, like a proxy would.
     fail_next: list[str] = field(default_factory=list)
     delay: float = 0.0
+    in_flight: int = 0
+    max_in_flight: int = 0
     drop_on_reboot: bool = False
     calls: list[tuple[str, bool]] = field(default_factory=list)
     reboots: list[dict[str, Any]] = field(default_factory=list)
@@ -290,6 +292,14 @@ class Emulator:
         )
 
     async def _handle(self, request: web.Request) -> web.Response:
+        self.in_flight += 1
+        self.max_in_flight = max(self.max_in_flight, self.in_flight)
+        try:
+            return await self._serve(request)
+        finally:
+            self.in_flight -= 1
+
+    async def _serve(self, request: web.Request) -> web.Response:
         if self.delay:
             await asyncio.sleep(self.delay)
         if self.fail_next:

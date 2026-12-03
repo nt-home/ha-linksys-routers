@@ -105,6 +105,9 @@
     },
     "refresh_now": {
       "service": "mdi:refresh"
+    },
+    "rotate_secret_key": {
+      "service": "mdi:key-change"
     }
   }
 }

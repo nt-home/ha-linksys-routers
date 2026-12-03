@@ -10,12 +10,15 @@ from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
 
+from .application.audit import audit
 from .application.credentials import (
     async_decrypt_password,
     async_encrypt_password,
+    async_maintain_keys,
     async_remove_key,
 )
 from .application.factory import create_client
+from .application.issues import sync_connection_issues
 from .const import (
     CONF_USE_SSL,
     CONFIG_ENTRY_MINOR_VERSION,
@@ -72,9 +75,16 @@ async def async_migrate_entry(hass: HomeAssistant, entry: VelopConfigEntry) -> b
 async def async_setup_entry(hass: HomeAssistant, entry: VelopConfigEntry) -> bool:
     """Set up a hub from a config entry."""
     try:
+        # A key older than a year is replaced before any password is read.
+        if await async_maintain_keys(hass):
+            audit("key_rotation", "success", entry.entry_id)
+    except SecretUnavailableError:
+        audit("key_rotation", "failure", entry.entry_id)
+    try:
         # Decrypted only now, to build the client; never kept in the entry.
         password = await async_decrypt_password(hass, entry.data[CONF_PASSWORD])
     except SecretUnavailableError as exc:
+        audit("setup", "failure", entry.entry_id)
         raise ConfigEntryAuthFailed(
             translation_domain=DOMAIN, translation_key="secret_unavailable"
         ) from exc
@@ -90,6 +100,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: VelopConfigEntry) -> boo
     try:
         identity = await client.async_get_identity()
     except (InvalidAuthError, AccountLockedError) as exc:
+        audit("authentication", "failure", entry.entry_id)
         raise ConfigEntryAuthFailed(
             translation_domain=DOMAIN, translation_key="invalid_auth"
         ) from exc
@@ -107,6 +118,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: VelopConfigEntry) -> boo
     coordinator = VelopCoordinator(hass, entry, client, identity)
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
+    sync_connection_issues(hass, entry)
+    audit("setup", "success", entry.entry_id)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     if coordinator.data.mode is NetworkMode.BRIDGE:

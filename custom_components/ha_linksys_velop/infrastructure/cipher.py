@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
-from cryptography.fernet import Fernet, InvalidToken
+from typing import TYPE_CHECKING
+
+from cryptography.fernet import Fernet, InvalidToken, MultiFernet
 
 from ..domain.errors import SecretUnavailableError
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 PREFIX = "enc:v1:"
 
@@ -20,17 +25,22 @@ def is_encrypted(value: str) -> bool:
 
 
 class PasswordCipher:
-    """Encrypt and decrypt secrets with Fernet (AES-128-CBC + HMAC-SHA256)."""
+    """Encrypt and decrypt secrets with Fernet (AES-128-CBC + HMAC-SHA256).
 
-    def __init__(self, key: str) -> None:
+    Several keys may be given, newest first: new tokens use the first key and
+    every key can open a token, which is what makes a key rotation possible.
+    """
+
+    def __init__(self, keys: str | Sequence[str]) -> None:
         """Create a cipher; raises SecretUnavailableError for a malformed key."""
+        listed = [keys] if isinstance(keys, str) else list(keys)
         try:
-            self._fernet = Fernet(key.encode())
-        except ValueError as exc:
+            self._fernet = MultiFernet([Fernet(key.encode()) for key in listed])
+        except ValueError as exc:  # also an empty list
             raise SecretUnavailableError from exc
 
     def __repr__(self) -> str:
-        """Return a representation that excludes the key."""
+        """Return a representation that excludes the keys."""
         return "PasswordCipher()"
 
     def encrypt(self, plaintext: str) -> str:
@@ -45,3 +55,13 @@ class PasswordCipher:
             return self._fernet.decrypt(token.removeprefix(PREFIX).encode()).decode()
         except (InvalidToken, ValueError) as exc:
             raise SecretUnavailableError from exc
+
+    def rotate(self, token: str) -> str:
+        """Re-encrypt a tagged token under the newest key."""
+        if not is_encrypted(token):
+            raise SecretUnavailableError
+        try:
+            fresh = self._fernet.rotate(token.removeprefix(PREFIX).encode())
+        except (InvalidToken, ValueError) as exc:
+            raise SecretUnavailableError from exc
+        return PREFIX + fresh.decode()

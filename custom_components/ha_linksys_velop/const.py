@@ -54,8 +54,13 @@ ACTIVE_TOLERANCE_SECONDS = 300
 EVENT_BUS_NAME = "ha_linksys_velop_event"
 SERVICE_REBOOT_NODE = "reboot_node"
 SERVICE_REFRESH_NOW = "refresh_now"
+SERVICE_ROTATE_KEY = "rotate_secret_key"
 
 ISSUE_ACCOUNT_LOCKED = "account_locked"
+ISSUE_CERT_VERIFICATION_DISABLED = "certificate_verification_disabled"
+ISSUE_PLAIN_HTTP = "plain_http"
+# The whole setup probe (identity, credentials, nodes) must finish within this.
+PROBE_TIMEOUT_SECONDS = 30
 
 # Entity keys that only make sense when the hub routes (not in bridge mode).
 ROUTER_ONLY_KEYS = frozenset({"clients_total", "client_events"})

@@ -30,6 +30,7 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
 )
 
+from .application.audit import audit
 from .application.credentials import (
     async_decrypt_password,
     async_encrypt_password,
@@ -239,6 +240,13 @@ class VelopConfigFlow(ConfigFlow, domain=DOMAIN):
         }
         return result
 
+    def _audit_new_settings(self, event: str, entry_id: str | None = None) -> None:
+        """Record a connection saved with weaker transport protection."""
+        if not self._data[CONF_USE_SSL]:
+            audit(f"{event}_plain_http", "accepted", entry_id)
+        elif not self._data[CONF_VERIFY_SSL]:
+            audit(f"{event}_certificate_check_off", "accepted", entry_id)
+
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -248,6 +256,7 @@ class VelopConfigFlow(ConfigFlow, domain=DOMAIN):
             try:
                 self._probe = await self._async_probe(user_input)
             except VelopError as exc:
+                audit("setup", "rejected")
                 errors["base"] = _error_key(exc)
                 if isinstance(exc, InvalidHostError):
                     errors = {CONF_HOST: "invalid_host"}
@@ -257,6 +266,7 @@ class VelopConfigFlow(ConfigFlow, domain=DOMAIN):
                 # not just authenticated against: update the password with it.
                 self._abort_if_unique_id_configured(updates=dict(self._data))
                 identity = self._probe.identity
+                self._audit_new_settings("setup")
                 return self.async_create_entry(
                     title=f"Velop {identity.model} {identity.serial[-4:]}",
                     data=self._data,
@@ -289,12 +299,15 @@ class VelopConfigFlow(ConfigFlow, domain=DOMAIN):
             except _PasswordRequiredError:
                 pass
             except VelopError as exc:
+                audit("reconfiguration", "rejected", entry.entry_id)
                 errors["base"] = _error_key(exc)
                 if isinstance(exc, InvalidHostError):
                     errors = {CONF_HOST: "invalid_host"}
             else:
                 await self.async_set_unique_id(result.identity.serial)
                 self._abort_if_unique_id_mismatch(reason="wrong_hub")
+                audit("reconfiguration", "success", entry.entry_id)
+                self._audit_new_settings("reconfiguration", entry.entry_id)
                 return self.async_update_reload_and_abort(
                     entry, data_updates=self._data
                 )
@@ -344,10 +357,12 @@ class VelopConfigFlow(ConfigFlow, domain=DOMAIN):
             try:
                 result = await self._async_probe(merged)
             except VelopError as exc:
+                audit("reauthentication", "rejected", entry.entry_id)
                 errors["base"] = _error_key(exc)
             else:
                 await self.async_set_unique_id(result.identity.serial)
                 self._abort_if_unique_id_mismatch(reason="wrong_hub")
+                audit("reauthentication", "success", entry.entry_id)
                 return self.async_update_reload_and_abort(
                     entry, data_updates={CONF_PASSWORD: self._data[CONF_PASSWORD]}
                 )
@@ -382,6 +397,7 @@ class VelopOptionsFlow(OptionsFlowWithReload):
             options = self._build_options(user_input, nodes, labels)
             self._apply_areas(options[OPT_AREAS], entry.options.get(OPT_AREAS, {}))
             self._apply_names(user_input, nodes, labels)
+            audit("options", "success", entry.entry_id)
             return self.async_create_entry(data=options)
 
         opts = entry.options

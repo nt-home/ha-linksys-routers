@@ -1,19 +1,27 @@
-"""Encrypted storage of the admin password.
+"""Encrypted storage of the admin password, with key rotation.
 
-The ciphertext lives in the config entry; the key lives in a separate private
+The ciphertext lives in the config entry; the keys live in a separate private
 store file (``.storage/ha_linksys_velop.key``, mode 0600). The password is
 decrypted only at the moment a client is built.
+
+Rotation (SR-004): a new key is saved first, every entry is re-encrypted under
+it, and the previous key is kept for ``KEY_RETIRE_AFTER`` because Home
+Assistant writes config entries to disk with a delay. A crash right after a
+rotation can therefore never leave ciphertext without its key.
 """
 
 from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING, Any
 
+from homeassistant.const import CONF_PASSWORD
 from homeassistant.helpers.storage import Store
 from homeassistant.util.hass_dict import HassKey
 
+from ..const import DOMAIN
 from ..domain.errors import SecretUnavailableError
 from ..infrastructure.cipher import PasswordCipher, generate_key
 
@@ -22,41 +30,83 @@ if TYPE_CHECKING:
 
 STORAGE_KEY = "ha_linksys_velop.key"
 STORAGE_VERSION = 1
-_FIELD = "key"
+ROTATION_MAX_AGE = timedelta(days=365)
+KEY_RETIRE_AFTER = timedelta(days=1)
+_KEYS = "keys"
+_LEGACY_KEY = "key"  # 1.3.x stored one key; read it as a one-key list
+_ROTATED_AT = "rotated_at"
 
 
 @dataclass
 class _Vault:
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     cipher: PasswordCipher | None = None
+    keys: list[str] = field(default_factory=list)
 
 
 _VAULT: HassKey[_Vault] = HassKey("ha_linksys_velop_vault")
 
 
-async def _async_cipher(hass: HomeAssistant, *, create: bool) -> PasswordCipher:
-    vault = hass.data.setdefault(_VAULT, _Vault())
-    async with vault.lock:
-        if vault.cipher is None:
-            store: Store[dict[str, str]] = Store(
-                hass, STORAGE_VERSION, STORAGE_KEY, private=True
-            )
-            data = await store.async_load()
-            key = data.get(_FIELD) if isinstance(data, dict) else None
-            if not isinstance(key, str) or not key:
-                key = None
-            if key is None:
-                if not create:
-                    raise SecretUnavailableError
-                key = generate_key()
-                await store.async_save({_FIELD: key})
-            vault.cipher = PasswordCipher(key)
-        return vault.cipher
+def _vault(hass: HomeAssistant) -> _Vault:
+    return hass.data.setdefault(_VAULT, _Vault())
+
+
+def _store(hass: HomeAssistant) -> Store[dict[str, Any]]:
+    return Store(hass, STORAGE_VERSION, STORAGE_KEY, private=True)
+
+
+def _valid_keys(data: object) -> list[str]:
+    """Return the stored keys, newest first, or [] when nothing usable is stored."""
+    if not isinstance(data, dict):
+        return []
+    keys = data.get(_KEYS)
+    if (
+        isinstance(keys, list)
+        and keys
+        and all(isinstance(key, str) and key for key in keys)
+    ):
+        return list(keys)
+    legacy = data.get(_LEGACY_KEY)
+    return [legacy] if isinstance(legacy, str) and legacy else []
+
+
+def _rotated_at(data: object) -> datetime | None:
+    stamp = data.get(_ROTATED_AT) if isinstance(data, dict) else None
+    if not isinstance(stamp, str):
+        return None
+    try:
+        rotated = datetime.fromisoformat(stamp)
+    except ValueError:
+        return None
+    return rotated if rotated.tzinfo else rotated.replace(tzinfo=UTC)
+
+
+def _record(keys: list[str], rotated_at: str | None = None) -> dict[str, Any]:
+    return {_KEYS: keys, _ROTATED_AT: rotated_at or datetime.now(UTC).isoformat()}
+
+
+async def _async_load(hass: HomeAssistant, vault: _Vault, *, create: bool) -> None:
+    """Fill the vault from the key store; the caller holds the vault lock."""
+    if vault.cipher is not None:
+        return
+    store = _store(hass)
+    keys = _valid_keys(await store.async_load())
+    if not keys:
+        if not create:
+            raise SecretUnavailableError
+        keys = [generate_key()]
+        await store.async_save(_record(keys))
+    vault.cipher = PasswordCipher(keys)
+    vault.keys = keys
 
 
 async def async_encrypt_password(hass: HomeAssistant, password: str) -> str:
     """Encrypt a password for storage, creating the key on first use."""
-    return (await _async_cipher(hass, create=True)).encrypt(password)
+    vault = _vault(hass)
+    async with vault.lock:
+        await _async_load(hass, vault, create=True)
+        assert vault.cipher is not None  # noqa: S101
+        return vault.cipher.encrypt(password)
 
 
 async def async_decrypt_password(hass: HomeAssistant, stored: str) -> str:
@@ -65,12 +115,95 @@ async def async_decrypt_password(hass: HomeAssistant, stored: str) -> str:
     Raises:
         SecretUnavailableError: If the key is missing or the token is invalid.
     """
-    return (await _async_cipher(hass, create=False)).decrypt(stored)
+    vault = _vault(hass)
+    async with vault.lock:
+        await _async_load(hass, vault, create=False)
+        assert vault.cipher is not None  # noqa: S101
+        return vault.cipher.decrypt(stored)
+
+
+async def _async_rotate_locked(hass: HomeAssistant, vault: _Vault) -> None:
+    """Re-encrypt every entry under a new key; the caller holds the vault lock."""
+    await _async_load(hass, vault, create=False)
+    assert vault.cipher is not None  # noqa: S101
+    previous = vault.keys[0]
+    keys = [generate_key(), *vault.keys]
+    store = _store(hass)
+    # The new key is on disk before any entry carries ciphertext made with it.
+    await store.async_save(_record(keys))
+    cipher = PasswordCipher(keys)
+    # Re-encrypt every entry before changing any, so one bad token aborts all.
+    updated = {
+        entry.entry_id: {
+            **entry.data,
+            CONF_PASSWORD: cipher.rotate(str(entry.data.get(CONF_PASSWORD, ""))),
+        }
+        for entry in hass.config_entries.async_entries(DOMAIN)
+    }
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        hass.config_entries.async_update_entry(entry, data=updated[entry.entry_id])
+    kept = [keys[0], previous]
+    await store.async_save(_record(kept))
+    vault.cipher = PasswordCipher(kept)
+    vault.keys = kept
+
+
+async def async_rotate_key(hass: HomeAssistant) -> None:
+    """Re-encrypt every entry under a new key (admin action, SR-004).
+
+    Raises:
+        SecretUnavailableError: A stored password or the key store is unreadable.
+    """
+    vault = _vault(hass)
+    async with vault.lock:
+        await _async_rotate_locked(hass, vault)
+
+
+async def _async_retire_locked(hass: HomeAssistant, vault: _Vault, data: Any) -> None:
+    """Drop the older keys once every entry opens with the newest key alone."""
+    newest = _valid_keys(data)[0]
+    cipher = PasswordCipher(newest)
+    try:
+        for entry in hass.config_entries.async_entries(DOMAIN):
+            cipher.decrypt(str(entry.data.get(CONF_PASSWORD, "")))
+    except SecretUnavailableError:
+        return  # an entry still needs an older key: keep every key in place
+    await _store(hass).async_save(_record([newest], data.get(_ROTATED_AT)))
+    vault.cipher = cipher
+    vault.keys = [newest]
+
+
+async def async_maintain_keys(hass: HomeAssistant) -> bool:
+    """Rotate a key older than a year and retire the previous one.
+
+    The check runs under the vault lock, so entries that set up together rotate
+    once, not once each. Returns True when a rotation happened.
+
+    Raises:
+        SecretUnavailableError: A stored password is unreadable during a rotation.
+    """
+    vault = _vault(hass)
+    async with vault.lock:
+        data = await _store(hass).async_load()
+        rotated = _rotated_at(data)
+        if rotated is None:  # a 1.3.x store has no age yet: start the clock
+            keys = _valid_keys(data)
+            if keys:
+                await _store(hass).async_save(_record(keys))
+            return False
+        age = datetime.now(UTC) - rotated
+        if age > ROTATION_MAX_AGE:
+            await _async_rotate_locked(hass, vault)
+            return True
+        if age > KEY_RETIRE_AFTER and len(_valid_keys(data)) > 1:
+            await _async_retire_locked(hass, vault, data)
+        return False
 
 
 async def async_remove_key(hass: HomeAssistant) -> None:
     """Destroy the key store once no hub entry needs it any more."""
-    vault = hass.data.setdefault(_VAULT, _Vault())
+    vault = _vault(hass)
     async with vault.lock:
         vault.cipher = None
-        await Store(hass, STORAGE_VERSION, STORAGE_KEY, private=True).async_remove()
+        vault.keys = []
+        await _store(hass).async_remove()

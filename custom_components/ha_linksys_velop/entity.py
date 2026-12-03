@@ -5,9 +5,11 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from homeassistant.core import callback
+from homeassistant.exceptions import Unauthorized
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
+from .application.audit import audit
 from .application.events import EventType
 from .const import DOMAIN
 from .coordinator import VelopCoordinator
@@ -45,6 +47,25 @@ class VelopEntity(CoordinatorEntity[VelopCoordinator]):
     def node(self) -> Node | None:
         """Return this entity's node when still present."""
         return self.snapshot.node_by_serial.get(self._serial)
+
+    @property
+    def user_id(self) -> str | None:
+        """Return the id of the user behind the current call, if any."""
+        return self._context.user_id if self._context else None
+
+    async def async_require_admin(self) -> None:
+        """Allow only administrators (or internal callers) to change the hub.
+
+        ``button.press`` is open to every signed-in user, so a state-changing
+        press checks the caller here, like the admin-only ``reboot_node`` action.
+        """
+        user_id = self.user_id
+        if user_id is None:
+            return
+        user = await self.hass.auth.async_get_user(user_id)
+        if user is None or not user.is_admin:
+            audit("access", "denied", self.coordinator.config_entry.entry_id, user_id)
+            raise Unauthorized(context=self._context, entity_id=self.entity_id)
 
     @property
     def available(self) -> bool:

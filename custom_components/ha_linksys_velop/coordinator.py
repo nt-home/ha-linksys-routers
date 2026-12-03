@@ -17,6 +17,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
+from .application.audit import audit
 from .application.events import (
     NODE_SCOPED_EVENT_TYPES,
     EventDetector,
@@ -93,6 +94,11 @@ def failure_translation(exc: VelopError) -> dict[str, Any]:
     }
 
 
+def _user_of(context: Context | None) -> str | None:
+    """Return the Home Assistant user id behind a call, if any."""
+    return context.user_id if context else None
+
+
 class VelopCoordinator(DataUpdateCoordinator[HubSnapshot]):
     """Refresh the hub on a fast cadence, with slow data on its own cadence."""
 
@@ -151,17 +157,21 @@ class VelopCoordinator(DataUpdateCoordinator[HubSnapshot]):
             fast = await self.client.async_fetch_fast(self.identity)
             slow = await self._async_slow()
         except InvalidAuthError as exc:
+            audit("authentication", "failure", self.config_entry.entry_id)
             self._fire(VelopEvent(EventType.AUTHENTICATION_FAILED))
             raise ConfigEntryAuthFailed(
                 translation_domain=DOMAIN, translation_key="invalid_auth"
             ) from exc
         except AccountLockedError as exc:
+            audit("authentication", "locked", self.config_entry.entry_id)
             self._fire(VelopEvent(EventType.AUTHENTICATION_FAILED))
             ir.async_create_issue(
                 self.hass,
                 DOMAIN,
                 f"{ISSUE_ACCOUNT_LOCKED}_{self.identity.serial}",
                 is_fixable=False,
+                # Linked to the entry, so removing the hub removes the issue.
+                config_entry_id=self.config_entry.entry_id,
                 severity=ir.IssueSeverity.ERROR,
                 translation_key=ISSUE_ACCOUNT_LOCKED,
             )
@@ -376,19 +386,24 @@ class VelopCoordinator(DataUpdateCoordinator[HubSnapshot]):
                 translation_domain=DOMAIN, translation_key="reboot_recent"
             )
         self._reboot_at[serial] = now
+        entry_id = self.config_entry.entry_id
+        user_id = _user_of(context)
         try:
             await self.client.async_reboot(node)
         except InvalidAuthError as exc:
+            audit("reboot", "failure", entry_id, user_id)
             self._reboot_at.pop(serial, None)
             self.config_entry.async_start_reauth(self.hass)
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="invalid_auth"
             ) from exc
         except VelopError as exc:
+            audit("reboot", "failure", entry_id, user_id)
             self._reboot_at.pop(serial, None)
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="reboot_failed"
             ) from exc
+        audit("reboot", "success", entry_id, user_id)
         _LOGGER.info("Reboot requested for %s", node.name)
         self._fire(
             VelopEvent(EventType.NODE_REBOOT_REQUESTED, node.name, node.serial),
@@ -436,7 +451,7 @@ class VelopCoordinator(DataUpdateCoordinator[HubSnapshot]):
             if not self._waiting:
                 self._active_until = 0.0
 
-    async def async_start_channel_scan(self) -> None:
+    async def async_start_channel_scan(self, context: Context | None = None) -> None:
         """Start Channel Finder unless the hub is already scanning."""
         if self.data.channel_scan_running is None:
             raise HomeAssistantError(
@@ -446,9 +461,11 @@ class VelopCoordinator(DataUpdateCoordinator[HubSnapshot]):
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="channel_scan_running"
             )
-        await self._async_start(self.client.async_start_channel_scan)
+        await self._async_start(
+            "channel_scan", self.client.async_start_channel_scan, context
+        )
 
-    async def async_start_speed_test(self) -> None:
+    async def async_start_speed_test(self, context: Context | None = None) -> None:
         """Start a manual speed check unless one is already running."""
         state = self.data.speed_test
         if state is None:
@@ -459,12 +476,22 @@ class VelopCoordinator(DataUpdateCoordinator[HubSnapshot]):
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="speed_test_running"
             )
-        await self._async_start(self.client.async_start_speed_test)
+        await self._async_start(
+            "speed_test", self.client.async_start_speed_test, context
+        )
 
-    async def _async_start(self, start: Callable[[], Awaitable[None]]) -> None:
+    async def _async_start(
+        self,
+        name: str,
+        start: Callable[[], Awaitable[None]],
+        context: Context | None,
+    ) -> None:
+        entry_id = self.config_entry.entry_id
+        user_id = _user_of(context)
         try:
             await start()
         except InvalidAuthError as exc:
+            audit(name, "failure", entry_id, user_id)
             self.config_entry.async_start_reauth(self.hass)
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="invalid_auth"
@@ -478,9 +505,11 @@ class VelopCoordinator(DataUpdateCoordinator[HubSnapshot]):
                 translation_domain=DOMAIN, translation_key="not_supported"
             ) from exc
         except VelopError as exc:
+            audit(name, "failure", entry_id, user_id)
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="start_failed"
             ) from exc
+        audit(name, "success", entry_id, user_id)
         # The hub may take a moment to report the run: keep polling briefly.
         self._active_until = time.monotonic() + ACTIVE_GRACE_SECONDS
         self._tolerate_until = time.monotonic() + ACTIVE_TOLERANCE_SECONDS
