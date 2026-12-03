@@ -36,6 +36,8 @@ jobs:
         run: ruff format --check .
       - name: Type check
         run: mypy custom_components
+      - name: Pylint
+        run: pylint custom_components
       - name: Tests with coverage
         run: pytest --cov-fail-under=95 --cov-branch
       - name: Dependency advisory scan

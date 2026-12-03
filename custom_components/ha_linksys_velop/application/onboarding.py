@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 from ..const import PROBE_TIMEOUT_SECONDS
 from ..domain.errors import ConnectionTimeoutError
+from ..infrastructure.tls import async_fetch_fingerprint
 
 if TYPE_CHECKING:
     from ..domain.models import HubIdentity, Node
@@ -41,3 +42,15 @@ async def async_probe_hub(client: HubPort) -> OnboardingResult:
             f"no complete answer within {PROBE_TIMEOUT_SECONDS} seconds"
         ) from exc
     return OnboardingResult(identity=identity, nodes=fast.nodes)
+
+
+async def async_pin_certificate(host: str, port: int) -> str:
+    """Return the fingerprint of the certificate ``host`` presents now.
+
+    This is the trust-on-first-use step: the caller stores the value, and every
+    later request, starting with the authenticated probe, must see it.
+
+    Raises:
+        VelopError: The host cannot be reached or does not speak TLS.
+    """
+    return await async_fetch_fingerprint(host, port)

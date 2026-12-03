@@ -22,7 +22,11 @@ from custom_components.ha_linksys_velop.application.credentials import (
     async_encrypt_password,
 )
 from custom_components.ha_linksys_velop.application.factory import create_client
-from custom_components.ha_linksys_velop.const import CONF_USE_SSL, DOMAIN
+from custom_components.ha_linksys_velop.const import (
+    CONF_PIN_CERTIFICATE,
+    CONF_USE_SSL,
+    DOMAIN,
+)
 from custom_components.ha_linksys_velop.domain.errors import (
     CannotConnectError,
     SecretUnavailableError,
@@ -117,9 +121,11 @@ async def test_migration_encrypts_legacy_plaintext(
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     assert entry.state is ConfigEntryState.LOADED
-    assert entry.minor_version == 2
+    assert entry.minor_version == 3
     assert entry.data[CONF_VERIFY_SSL] is False
-    assert is_encrypted(entry.data[CONF_PASSWORD])
+    for key in (CONF_HOST, CONF_PORT, CONF_PASSWORD):
+        assert is_encrypted(entry.data[key])
+    assert "127.0.0.1" not in json.dumps(dict(entry.data))
     assert PASSWORD not in json.dumps(dict(entry.data))
     assert await async_decrypt_password(hass, entry.data[CONF_PASSWORD]) == PASSWORD
 
@@ -226,6 +232,7 @@ async def test_entered_values_are_never_changed_by_the_port(
                 CONF_PASSWORD: "x",
                 CONF_USE_SSL: user_ssl,
                 CONF_VERIFY_SSL: verify,
+                CONF_PIN_CERTIFICATE: False,
             },
         )
     assert seen["port"] == port

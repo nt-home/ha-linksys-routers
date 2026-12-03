@@ -14,7 +14,11 @@ from homeassistant.helpers import device_registry as dr
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.ha_linksys_velop.application.credentials import STORAGE_KEY
-from custom_components.ha_linksys_velop.const import CONF_USE_SSL, DOMAIN
+from custom_components.ha_linksys_velop.const import (
+    CONF_PIN_CERTIFICATE,
+    CONF_USE_SSL,
+    DOMAIN,
+)
 from custom_components.ha_linksys_velop.domain.errors import InvalidHostError
 from custom_components.ha_linksys_velop.domain.validation import (
     validate_host,
@@ -133,6 +137,7 @@ async def test_failed_form_never_echoes_password(hass: HomeAssistant) -> None:
             CONF_PORT: 443,
             CONF_PASSWORD: "hunter2-secret",
             CONF_USE_SSL: True,
+            CONF_PIN_CERTIFICATE: False,
         },
     )
     assert result["type"] is FlowResultType.FORM

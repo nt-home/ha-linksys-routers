@@ -7,7 +7,12 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT
 
-from .const import OPT_AREAS, OPT_INCLUDED_CHILDREN, OPT_TRACKED_CLIENTS
+from .const import (
+    CONF_PINNED_FINGERPRINT,
+    OPT_AREAS,
+    OPT_INCLUDED_CHILDREN,
+    OPT_TRACKED_CLIENTS,
+)
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -19,6 +24,7 @@ TO_REDACT = {
     CONF_PASSWORD,
     CONF_HOST,
     CONF_PORT,
+    CONF_PINNED_FINGERPRINT,
     OPT_AREAS,
     OPT_INCLUDED_CHILDREN,
     OPT_TRACKED_CLIENTS,

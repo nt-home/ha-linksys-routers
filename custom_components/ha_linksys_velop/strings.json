@@ -9,14 +9,16 @@
           "port": "Port",
           "password": "Admin password",
           "use_ssl": "Use SSL",
-          "verify_ssl": "Verify SSL certificate"
+          "verify_ssl": "Verify SSL certificate",
+          "pin_certificate": "Pin the router certificate"
         },
         "data_description": {
           "host": "IP address or host name of the primary node, for example 192.168.1.1.",
           "port": "Leave empty to use 443 with SSL or 80 without. Common alternatives are 8443.",
           "password": "The Linksys admin password.",
           "use_ssl": "Connect over HTTPS. On by default; switch it off if your router or proxy listens on plain HTTP.",
-          "verify_ssl": "Check the certificate of the HTTPS endpoint. Leave off for the router's own self-signed certificate; turn on when a proxy with a valid certificate is in front of the node. Only used with Use SSL."
+          "verify_ssl": "Check the certificate of the HTTPS endpoint. Leave off for the router's own self-signed certificate; turn on when a proxy with a valid certificate is in front of the node. Only used with Use SSL.",
+          "pin_certificate": "Remember the router's own certificate now and refuse any other one later. Only used with Use SSL on and Verify SSL certificate off."
         }
       },
       "reconfigure": {
@@ -27,14 +29,16 @@
           "port": "Port",
           "password": "Admin password",
           "use_ssl": "Use SSL",
-          "verify_ssl": "Verify SSL certificate"
+          "verify_ssl": "Verify SSL certificate",
+          "pin_certificate": "Pin the router certificate"
         },
         "data_description": {
           "host": "IP address or host name of the primary node.",
           "port": "Port of the JNAP endpoint.",
           "password": "Leave empty to keep the current password.",
           "use_ssl": "Connect over HTTPS.",
-          "verify_ssl": "Check the HTTPS certificate. Only used with Use SSL."
+          "verify_ssl": "Check the HTTPS certificate. Only used with Use SSL.",
+          "pin_certificate": "Pin the certificate the router presents now, replacing the earlier pin. Needed after a router reset or certificate renewal."
         }
       },
       "reauth_confirm": {
@@ -59,14 +63,16 @@
       "invalid_host": "Enter a host name or IP address without http://, a path or a port.",
       "unknown": "An unexpected error occurred.",
       "secret_unavailable": "The stored password could not be decrypted. Enter the password again.",
-      "password_required": "Enter the admin password again when you change the address, port or SSL setting."
+      "password_required": "Enter the admin password again when you change the address, port or SSL setting.",
+      "certificate_changed": "The router presented a different certificate than the pinned one. Reconfigure the integration to pin the new certificate only if you expect the change."
     },
     "abort": {
       "already_configured": "This Velop is already configured. Its connection details and password were updated.",
       "wrong_hub": "The address belongs to a different Velop than the one being changed.",
       "reconfigure_successful": "Reconfiguration was successful.",
       "reauth_successful": "Re-authentication was successful.",
-      "unknown": "An unexpected error occurred."
+      "unknown": "An unexpected error occurred.",
+      "reauth_needs_reconfigure": "The stored connection details could not be decrypted. Use Reconfigure to enter them again."
     }
   },
   "options": {
@@ -158,6 +164,9 @@
     },
     "reboot_wait_timeout": {
       "message": "The node did not come back online within {seconds} seconds."
+    },
+    "certificate_changed": {
+      "message": "The router presented a different certificate than the pinned one. Reconfigure the integration to pin the new certificate."
     }
   },
   "issues": {
@@ -172,6 +181,10 @@
     "certificate_verification_disabled": {
       "title": "{title} does not verify the router certificate",
       "description": "Home Assistant does not check the HTTPS certificate of {title}, so anyone who can impersonate the router on your network can capture the admin password. This is the default because the router's own certificate is self-signed. If a proxy with a valid certificate is in front of the router, reconfigure the integration and turn on Verify SSL certificate; otherwise ignore this issue."
+    },
+    "certificate_changed": {
+      "title": "{title} presented a different certificate",
+      "description": "The router certificate of {title} no longer matches the one pinned at setup, so Home Assistant refuses to send the admin password. This is expected after a router reset or firmware reset. If you did not change the router, someone on your network may be impersonating it. Reconfigure the integration to pin the new certificate once you have confirmed the change."
     }
   },
   "entity": {

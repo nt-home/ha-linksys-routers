@@ -32,16 +32,23 @@ from homeassistant.helpers.selector import (
 
 from .application.audit import audit
 from .application.credentials import (
-    async_decrypt_password,
-    async_encrypt_password,
+    async_decrypt_connection,
+    async_encrypt_connection,
 )
 from .application.factory import create_client
-from .application.onboarding import OnboardingResult, async_probe_hub
+from .application.onboarding import (
+    OnboardingResult,
+    async_pin_certificate,
+    async_probe_hub,
+)
 from .const import (
+    CONF_PIN_CERTIFICATE,
+    CONF_PINNED_FINGERPRINT,
     CONF_USE_SSL,
     CONFIG_ENTRY_MINOR_VERSION,
     DEFAULT_CONSIDER_HOME,
     DEFAULT_FAST_INTERVAL,
+    DEFAULT_PIN_CERTIFICATE,
     DEFAULT_SLOW_INTERVAL,
     DEFAULT_USE_SSL,
     DEFAULT_VERIFY_SSL,
@@ -62,6 +69,7 @@ from .const import (
 from .domain.errors import (
     AccountLockedError,
     CannotConnectError,
+    CertificateMismatchError,
     ConnectionTimeoutError,
     HostNotFoundError,
     InvalidAuthError,
@@ -71,10 +79,14 @@ from .domain.errors import (
     UnsupportedDeviceError,
     VelopError,
 )
-from .domain.models import Node, NodeRole
+from .domain.models import ConnectionSettings, Node, NodeRole
 from .domain.validation import validate_host, validate_port
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+    from homeassistant.core import HomeAssistant
+
     from .coordinator import VelopConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
@@ -109,6 +121,10 @@ def _user_schema(defaults: dict[str, Any] | None = None) -> probatio.Schema:
             probatio.Required(
                 CONF_VERIFY_SSL, default=d.get(CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL)
             ): BooleanSelector(),
+            probatio.Required(
+                CONF_PIN_CERTIFICATE,
+                default=d.get(CONF_PIN_CERTIFICATE, DEFAULT_PIN_CERTIFICATE),
+            ): BooleanSelector(),
         }
     )
 
@@ -124,8 +140,10 @@ class _PasswordRequiredError(Exception):
     """Reconfigure moved the hub without a newly entered password."""
 
 
-def _target_changed(new: dict[str, Any], old: Any) -> bool:
-    """Return True when host, port or SSL differ from the stored entry."""
+def _target_changed(new: dict[str, Any], old: ConnectionSettings | None) -> bool:
+    """Return True when host, port or SSL differ from the stored settings."""
+    if old is None:
+        return True  # the stored target cannot be read, so it cannot be kept
     try:
         host = validate_host(str(new.get(CONF_HOST, "")))
     except VelopError:
@@ -133,10 +151,20 @@ def _target_changed(new: dict[str, Any], old: Any) -> bool:
     raw_port = new.get(CONF_PORT)
     port = None if raw_port in (None, "") else int(raw_port)
     return bool(
-        host != old[CONF_HOST]
-        or (port is not None and port != old[CONF_PORT])
-        or new.get(CONF_USE_SSL) != old[CONF_USE_SSL]
+        host != old.host
+        or (port is not None and port != old.port)
+        or new.get(CONF_USE_SSL) != old.use_ssl
     )
+
+
+async def _stored_settings(
+    hass: HomeAssistant, data: Mapping[str, Any]
+) -> ConnectionSettings | None:
+    """Return the decrypted settings of an entry, or None when unreadable."""
+    try:
+        return await async_decrypt_connection(hass, data)
+    except SecretUnavailableError:
+        return None
 
 
 def _error_key(exc: VelopError) -> str:
@@ -148,6 +176,8 @@ def _error_key(exc: VelopError) -> str:
     if isinstance(exc, CannotConnectError):
         _LOGGER.warning("Could not reach the router: %s", exc or "no detail")
         return "cannot_connect"
+    if isinstance(exc, CertificateMismatchError):
+        return "certificate_changed"
     if isinstance(exc, InvalidAuthError):
         return "invalid_auth"
     if isinstance(exc, AccountLockedError):
@@ -220,6 +250,16 @@ class VelopConfigFlow(ConfigFlow, domain=DOMAIN):
         # Stored exactly as entered; the port never changes these values.
         use_ssl = user_input[CONF_USE_SSL]
         verify_ssl = user_input.get(CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL)
+        # Trust on first use: learn the router's own certificate now, then insist
+        # on it for the probe and every later request. A pin made earlier (reauth)
+        # is kept. Verification, when on, replaces the pin.
+        fingerprint: str | None = None
+        if use_ssl and not verify_ssl:
+            fingerprint = user_input.get(CONF_PINNED_FINGERPRINT)
+            if fingerprint is None and user_input.get(
+                CONF_PIN_CERTIFICATE, DEFAULT_PIN_CERTIFICATE
+            ):
+                fingerprint = await async_pin_certificate(host, port)
         client = create_client(
             self.hass,
             host,
@@ -227,23 +267,28 @@ class VelopConfigFlow(ConfigFlow, domain=DOMAIN):
             use_ssl=use_ssl,
             verify_ssl=verify_ssl,
             password=user_input[CONF_PASSWORD],
+            fingerprint=fingerprint,
         )
         result = await async_probe_hub(client)
-        self._data = {
-            CONF_HOST: host,
-            CONF_PORT: port,
-            CONF_USE_SSL: use_ssl,
-            CONF_VERIFY_SSL: verify_ssl,
-            CONF_PASSWORD: await async_encrypt_password(
-                self.hass, user_input[CONF_PASSWORD]
+        self._data = await async_encrypt_connection(
+            self.hass,
+            ConnectionSettings(
+                host=host,
+                port=port,
+                use_ssl=use_ssl,
+                verify_ssl=verify_ssl,
+                password=user_input[CONF_PASSWORD],
+                fingerprint=fingerprint,
             ),
-        }
+        )
         return result
 
     def _audit_new_settings(self, event: str, entry_id: str | None = None) -> None:
         """Record a connection saved with weaker transport protection."""
         if not self._data[CONF_USE_SSL]:
             audit(f"{event}_plain_http", "accepted", entry_id)
+        elif self._data.get(CONF_PINNED_FINGERPRINT):
+            audit(f"{event}_certificate_pinned", "accepted", entry_id)
         elif not self._data[CONF_VERIFY_SSL]:
             audit(f"{event}_certificate_check_off", "accepted", entry_id)
 
@@ -284,17 +329,20 @@ class VelopConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Change host, port, SSL or password of an existing hub."""
         entry = self._get_reconfigure_entry()
+        stored = await _stored_settings(self.hass, entry.data)
         errors: dict[str, str] = {}
         if user_input is not None:
             merged = dict(user_input)
             try:
                 if not merged.get(CONF_PASSWORD):
-                    if _target_changed(merged, entry.data):
-                        errors["base"] = "password_required"
+                    if stored is None or _target_changed(merged, stored):
+                        errors["base"] = (
+                            "secret_unavailable"
+                            if stored is None
+                            else "password_required"
+                        )
                         raise _PasswordRequiredError
-                    merged[CONF_PASSWORD] = await async_decrypt_password(
-                        self.hass, entry.data[CONF_PASSWORD]
-                    )
+                    merged[CONF_PASSWORD] = stored.password
                 result = await self._async_probe(merged)
             except _PasswordRequiredError:
                 pass
@@ -311,11 +359,12 @@ class VelopConfigFlow(ConfigFlow, domain=DOMAIN):
                 return self.async_update_reload_and_abort(
                     entry, data_updates=self._data
                 )
-        defaults = {
-            CONF_HOST: entry.data[CONF_HOST],
-            CONF_PORT: entry.data[CONF_PORT],
-            CONF_USE_SSL: entry.data[CONF_USE_SSL],
+        defaults: dict[str, Any] = {
+            CONF_HOST: stored.host if stored else "",
+            CONF_PORT: stored.port if stored else 443,
+            CONF_USE_SSL: entry.data.get(CONF_USE_SSL, True),
             CONF_VERIFY_SSL: entry.data.get(CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL),
+            CONF_PIN_CERTIFICATE: bool(entry.data.get(CONF_PINNED_FINGERPRINT)),
         }
         schema = probatio.Schema(
             {
@@ -329,6 +378,9 @@ class VelopConfigFlow(ConfigFlow, domain=DOMAIN):
                 ),
                 probatio.Required(
                     CONF_VERIFY_SSL, default=defaults[CONF_VERIFY_SSL]
+                ): BooleanSelector(),
+                probatio.Required(
+                    CONF_PIN_CERTIFICATE, default=defaults[CONF_PIN_CERTIFICATE]
                 ): BooleanSelector(),
             }
         )
@@ -345,14 +397,22 @@ class VelopConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Ask for a new password and validate it before saving."""
         entry = self._get_reauth_entry()
+        stored = await _stored_settings(self.hass, entry.data)
         errors: dict[str, str] = {}
-        if user_input is not None:
+        if user_input is not None and stored is None:
+            # Without the key the target is unknown: only a reconfigure can fix it.
+            return self.async_abort(reason="reauth_needs_reconfigure")
+        if user_input is not None and stored is not None:
+            # The pin made at setup is kept: a new password never re-trusts a
+            # certificate. A pin that no longer matches is a reconfigure matter.
             merged = {
-                CONF_HOST: entry.data[CONF_HOST],
-                CONF_PORT: entry.data[CONF_PORT],
-                CONF_USE_SSL: entry.data[CONF_USE_SSL],
-                CONF_VERIFY_SSL: entry.data.get(CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL),
+                CONF_HOST: stored.host,
+                CONF_PORT: stored.port,
+                CONF_USE_SSL: stored.use_ssl,
+                CONF_VERIFY_SSL: stored.verify_ssl,
                 CONF_PASSWORD: user_input[CONF_PASSWORD],
+                CONF_PINNED_FINGERPRINT: stored.fingerprint,
+                CONF_PIN_CERTIFICATE: stored.fingerprint is not None,
             }
             try:
                 result = await self._async_probe(merged)

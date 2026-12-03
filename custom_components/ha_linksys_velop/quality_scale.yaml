@@ -1,0 +1,170 @@
+# Home Assistant integration quality scale, derived from the code in this
+# directory. hassfest only validates this file for core integrations; here it
+# is a self-assessment. Do not add a quality_scale key to manifest.json.
+rules:
+  # Bronze
+  action-setup:
+    status: done
+    comment: actions are registered in async_setup (services.py)
+  appropriate-polling:
+    status: done
+    comment: fast tier 60 s and slow tier 30 min by default, both adjustable in the options, with back-off while the router is unreachable
+  brands:
+    status: done
+    comment: brand/icon.png
+  common-modules:
+    status: done
+    comment: coordinator.py and entity.py
+  config-flow:
+    status: done
+    comment: config_flow.py with data_description texts in strings.json
+  config-flow-test-coverage:
+    status: todo
+    comment: tests/test_config_flow.py exists, but CI gates only total coverage at 95 percent, not config_flow.py at 100 percent
+  dependency-transparency:
+    status: done
+    comment: no external requirements; aiohttp and cryptography ship with Home Assistant
+  docs-actions:
+    status: done
+    comment: README API Reference
+  docs-conditions:
+    status: exempt
+    comment: the integration provides no conditions
+  docs-high-level-description:
+    status: done
+    comment: README Features
+  docs-installation-instructions:
+    status: done
+    comment: README Installation
+  docs-removal-instructions:
+    status: todo
+    comment: the README only mentions removal of the key file, no removal steps
+  docs-triggers:
+    status: exempt
+    comment: the integration provides no triggers
+  entity-event-setup:
+    status: done
+    comment: the event entity subscribes in async_added_to_hass and unsubscribes through async_on_remove
+  entity-unique-id:
+    status: done
+    comment: "<serial>_<key>, and the client MAC for device trackers"
+  has-entity-name:
+    status: done
+    comment: _attr_has_entity_name in entity.py and device_tracker.py
+  runtime-data:
+    status: done
+    comment: ConfigEntry.runtime_data holds the coordinator
+  test-before-configure:
+    status: done
+    comment: the user step probes the router and checks its identity
+  test-before-setup:
+    status: done
+    comment: async_setup_entry raises ConfigEntryAuthFailed or ConfigEntryNotReady
+  unique-config-entry:
+    status: done
+    comment: the router serial is the unique id
+  # Silver
+  action-exceptions:
+    status: done
+    comment: ServiceValidationError and HomeAssistantError with translation keys
+  config-entry-unloading:
+    status: done
+    comment: async_unload_entry unloads the platforms; listeners use async_on_unload
+  docs-configuration-parameters:
+    status: todo
+    comment: README describes the main options in prose, with no complete list of every option
+  docs-installation-parameters:
+    status: done
+    comment: README Configuration and Features describe the setup fields
+  entity-unavailable:
+    status: done
+    comment: CoordinatorEntity availability
+  integration-owner:
+    status: done
+    comment: codeowners in manifest.json
+  log-when-unavailable:
+    status: done
+    comment: the coordinator logs once when the hub is lost and once when it recovers
+  parallel-updates:
+    status: done
+    comment: PARALLEL_UPDATES is set on every platform that has entities
+  reauthentication-flow:
+    status: done
+    comment: async_step_reauth and async_step_reauth_confirm
+  test-coverage:
+    status: done
+    comment: CI gate of 95 percent total coverage
+  # Gold
+  devices:
+    status: done
+    comment: a hub device with the child nodes linked underneath it
+  diagnostics:
+    status: done
+    comment: diagnostics.py with redaction
+  discovery:
+    status: exempt
+    comment: the router is entered by address; no discovery protocol is implemented
+  discovery-update-info:
+    status: exempt
+    comment: no discovery
+  docs-data-update:
+    status: todo
+    comment: the README gives the refresh tiers but no dedicated data-update section
+  docs-examples:
+    status: done
+    comment: README automation examples
+  docs-known-limitations:
+    status: todo
+    comment: limitations are scattered through the README, with no dedicated section
+  docs-supported-devices:
+    status: todo
+    comment: the README does not list the supported router and node models
+  docs-supported-functions:
+    status: done
+    comment: README platform and entity table
+  docs-troubleshooting:
+    status: todo
+    comment: the README has reachability notes but no troubleshooting section
+  docs-use-cases:
+    status: todo
+    comment: no use-case section in the README
+  dynamic-devices:
+    status: done
+    comment: new nodes are added at runtime through the coordinator listener in entity.py
+  entity-category:
+    status: done
+    comment: diagnostic category on the speed check, scan and similar entities
+  entity-device-class:
+    status: done
+    comment: device classes are set where one exists
+  entity-disabled-by-default:
+    status: done
+    comment: WAN IP, load, signal, speed check result and all-client trackers are disabled by default
+  entity-translations:
+    status: done
+    comment: translation_key for every entity, with names in strings.json
+  exception-translations:
+    status: done
+    comment: exceptions use translation_domain and translation_key
+  icon-translations:
+    status: done
+    comment: icons.json
+  reconfiguration-flow:
+    status: done
+    comment: async_step_reconfigure
+  repair-issues:
+    status: done
+    comment: insecure connection and locked account issues (application/issues.py, coordinator.py)
+  stale-devices:
+    status: done
+    comment: async_remove_config_entry_device in __init__.py
+  # Platinum
+  async-dependency:
+    status: exempt
+    comment: no third-party library; the JNAP transport is built on aiohttp inside the integration
+  inject-websession:
+    status: done
+    comment: application/factory.py uses async_get_clientsession
+  strict-typing:
+    status: done
+    comment: mypy strict in CI

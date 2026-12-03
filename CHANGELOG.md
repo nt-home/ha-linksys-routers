@@ -4,6 +4,24 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-03
+
+### Added
+
+- Certificate pinning (trust on first use): with **Use SSL** on and **Verify SSL certificate** off, setup reads the certificate the router presents and pins its SHA-256 fingerprint; every later request, including the first sign-in, must present it, and a different certificate fails closed before the password is sent
+- **Pin the router certificate** switch in setup and **Reconfigure** (on by default); **Reconfigure** pins the certificate now presented, **Reauthenticate** keeps the existing pin
+- `certificate_changed` repair issue and audit record when the router presents a certificate other than the pinned one
+- CycloneDX SBOM, the integration zip and a build provenance attestation attached to every release
+- Pylint step in CI and a `quality_scale.yaml` self-assessment
+- Tests for pinning, the certificate fetch, encrypted host and port, their migration and key rotation
+
+### Changed
+
+- Host and port are stored encrypted like the password (config entry minor version 3); existing entries are migrated on load, and key rotation and removal cover them
+- The repair issue about unverified certificates is not raised for a pinned connection
+- Diagnostics also redact the pinned fingerprint
+- Validate workflow cancels superseded runs
+
 ## [1.4.0] - 2026-12-03
 
 ### Added
@@ -273,7 +291,8 @@ First stable release.
 - `reboot_node` and `refresh_now` actions, redacted diagnostics, repair issue for locked admin accounts.
 - Emulated JNAP router test harness (router mode, bridge mode, self-signed HTTPS, failure modes).
 
-[Unreleased]: https://github.com/nt-home/ha-linksys-velop/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/nt-home/ha-linksys-velop/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/nt-home/ha-linksys-velop/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/nt-home/ha-linksys-velop/compare/v1.3.5...v1.4.0
 [1.3.5]: https://github.com/nt-home/ha-linksys-velop/compare/v1.3.4...v1.3.5
 [1.3.4]: https://github.com/nt-home/ha-linksys-velop/compare/v1.3.3...v1.3.4

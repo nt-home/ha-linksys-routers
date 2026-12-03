@@ -25,6 +25,7 @@ from .application.events import (
     VelopEvent,
     stable_online_since,
 )
+from .application.issues import sync_certificate_changed_issue
 from .application.reboot import RebootWatch
 from .const import (
     ACTIVE_GRACE_SECONDS,
@@ -48,6 +49,7 @@ from .const import (
 from .domain.errors import (
     AccountLockedError,
     CannotConnectError,
+    CertificateMismatchError,
     HostNotFoundError,
     InvalidAuthError,
     NotPrimaryNodeError,
@@ -178,6 +180,13 @@ class VelopCoordinator(DataUpdateCoordinator[HubSnapshot]):
             raise ConfigEntryAuthFailed(
                 translation_domain=DOMAIN, translation_key="account_locked"
             ) from exc
+        except CertificateMismatchError as exc:
+            audit("certificate", "mismatch", self.config_entry.entry_id)
+            sync_certificate_changed_issue(self.hass, self.config_entry, raised=True)
+            self._register_failure()
+            raise UpdateFailed(
+                translation_domain=DOMAIN, translation_key="certificate_changed"
+            ) from exc
         except NotPrimaryNodeError as exc:
             raise UpdateFailed(
                 translation_domain=DOMAIN, translation_key="not_primary_node"
@@ -199,6 +208,7 @@ class VelopCoordinator(DataUpdateCoordinator[HubSnapshot]):
         ir.async_delete_issue(
             self.hass, DOMAIN, f"{ISSUE_ACCOUNT_LOCKED}_{self.identity.serial}"
         )
+        sync_certificate_changed_issue(self.hass, self.config_entry, raised=False)
         self.all_nodes = fast.nodes
         clients = fast.clients
         if fast.wan.mode is NetworkMode.UNKNOWN and self.data is not None:
