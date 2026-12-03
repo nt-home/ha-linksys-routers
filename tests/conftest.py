@@ -6,18 +6,17 @@ from collections.abc import AsyncGenerator, Generator
 from unittest.mock import patch
 
 import pytest
-from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_VERIFY_SSL
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.ha_linksys_velop.application.credentials import (
-    async_encrypt_password,
+    async_encrypt_connection,
 )
 from custom_components.ha_linksys_velop.const import (
-    CONF_USE_SSL,
     CONFIG_ENTRY_MINOR_VERSION,
     DOMAIN,
 )
+from custom_components.ha_linksys_velop.domain.models import ConnectionSettings
 from tests.emulator.server import PASSWORD, PRIMARY_SERIAL, Emulator
 
 
@@ -56,14 +55,17 @@ async def emulator() -> AsyncGenerator[Emulator]:
 
 @pytest.fixture
 async def entry_data(hass: HomeAssistant, emulator: Emulator) -> dict[str, object]:
-    """Config entry data pointing at the emulator (password stored encrypted)."""
-    return {
-        CONF_HOST: "127.0.0.1",
-        CONF_PORT: emulator.port,
-        CONF_USE_SSL: False,
-        CONF_VERIFY_SSL: False,
-        CONF_PASSWORD: await async_encrypt_password(hass, PASSWORD),
-    }
+    """Config entry data pointing at the emulator (host, port, password encrypted)."""
+    return await async_encrypt_connection(
+        hass,
+        ConnectionSettings(
+            host="127.0.0.1",
+            port=emulator.port,
+            use_ssl=False,
+            verify_ssl=False,
+            password=PASSWORD,
+        ),
+    )
 
 
 @pytest.fixture

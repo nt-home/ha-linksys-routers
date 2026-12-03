@@ -5,32 +5,36 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
-from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_VERIFY_SSL
+from homeassistant.const import CONF_VERIFY_SSL
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
 
 from .application.audit import audit
 from .application.credentials import (
-    async_decrypt_password,
+    async_decrypt_connection,
     async_encrypt_password,
     async_maintain_keys,
     async_remove_key,
 )
 from .application.factory import create_client
-from .application.issues import sync_connection_issues
+from .application.issues import (
+    sync_certificate_changed_issue,
+    sync_connection_issues,
+)
 from .const import (
-    CONF_USE_SSL,
     CONFIG_ENTRY_MINOR_VERSION,
     DEFAULT_VERIFY_SSL,
     DOMAIN,
     OPT_CLIENT_EVENTS,
     PLATFORMS,
     ROUTER_ONLY_KEYS,
+    SENSITIVE_KEYS,
 )
 from .coordinator import VelopConfigEntry, VelopCoordinator, failure_translation
 from .domain.errors import (
     AccountLockedError,
+    CertificateMismatchError,
     InvalidAuthError,
     NotPrimaryNodeError,
     SecretUnavailableError,
@@ -57,14 +61,15 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: VelopConfigEntry) -> bool:
-    """Migrate 1.1 -> 1.2: encrypt the stored password, add verify_ssl."""
+    """Migrate 1.1 -> 1.3: encrypt the password, host and port; add verify_ssl."""
     if entry.version > 1:
         return False
     if entry.minor_version < CONFIG_ENTRY_MINOR_VERSION:
         data = dict(entry.data)
-        stored = data.get(CONF_PASSWORD, "")
-        if not is_encrypted(stored):
-            data[CONF_PASSWORD] = await async_encrypt_password(hass, stored)
+        for key in SENSITIVE_KEYS:
+            stored = str(data.get(key, ""))
+            if not is_encrypted(stored):
+                data[key] = await async_encrypt_password(hass, stored)
         data.setdefault(CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL)
         hass.config_entries.async_update_entry(
             entry, data=data, minor_version=CONFIG_ENTRY_MINOR_VERSION
@@ -82,7 +87,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: VelopConfigEntry) -> boo
         audit("key_rotation", "failure", entry.entry_id)
     try:
         # Decrypted only now, to build the client; never kept in the entry.
-        password = await async_decrypt_password(hass, entry.data[CONF_PASSWORD])
+        settings = await async_decrypt_connection(hass, entry.data)
     except SecretUnavailableError as exc:
         audit("setup", "failure", entry.entry_id)
         raise ConfigEntryAuthFailed(
@@ -90,19 +95,26 @@ async def async_setup_entry(hass: HomeAssistant, entry: VelopConfigEntry) -> boo
         ) from exc
     client = create_client(
         hass,
-        entry.data[CONF_HOST],
-        entry.data[CONF_PORT],
-        use_ssl=entry.data[CONF_USE_SSL],
-        verify_ssl=entry.data.get(CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL),
-        password=password,
+        settings.host,
+        settings.port,
+        use_ssl=settings.use_ssl,
+        verify_ssl=settings.verify_ssl,
+        password=settings.password,
+        fingerprint=settings.fingerprint,
     )
-    del password
+    del settings
     try:
         identity = await client.async_get_identity()
     except (InvalidAuthError, AccountLockedError) as exc:
         audit("authentication", "failure", entry.entry_id)
         raise ConfigEntryAuthFailed(
             translation_domain=DOMAIN, translation_key="invalid_auth"
+        ) from exc
+    except CertificateMismatchError as exc:
+        audit("certificate", "mismatch", entry.entry_id)
+        sync_certificate_changed_issue(hass, entry, raised=True)
+        raise ConfigEntryNotReady(
+            translation_domain=DOMAIN, translation_key="certificate_changed"
         ) from exc
     except NotPrimaryNodeError as exc:
         raise ConfigEntryNotReady(

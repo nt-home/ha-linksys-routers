@@ -15,6 +15,7 @@ from yarl import URL
 from ..domain.errors import (
     AccountLockedError,
     CannotConnectError,
+    CertificateMismatchError,
     ConnectionTimeoutError,
     HostNotFoundError,
     InvalidAuthError,
@@ -102,12 +103,19 @@ class JnapTransport:
         *,
         use_ssl: bool,
         password: str | None,
+        fingerprint: str | None = None,
     ) -> None:
         """Create a transport; the password is never logged or exposed."""
         self._session = session
         self._host = host
         self._port = port
         self._use_ssl = use_ssl
+        # The certificate must hash to this value; the chain is then not checked.
+        self._pin: aiohttp.Fingerprint | None = (
+            aiohttp.Fingerprint(bytes.fromhex(fingerprint))
+            if use_ssl and fingerprint
+            else None
+        )
         # One request in flight per hub: a small router CPU, and a refresh,
         # a reboot and a scan must not interleave their login attempts.
         self._lock = asyncio.Lock()
@@ -180,6 +188,7 @@ class JnapTransport:
                 headers=headers,
                 timeout=timeout,
                 allow_redirects=False,
+                ssl=self._pin or True,  # True keeps the session's own setting
             ) as resp:
                 if resp.status in (401, 403):
                     raise InvalidAuthError
@@ -193,6 +202,9 @@ class JnapTransport:
             raise ConnectionTimeoutError(
                 f"no answer within {TOTAL_TIMEOUT} seconds"
             ) from exc
+        except aiohttp.ServerFingerprintMismatch as exc:
+            # Fail closed, and keep both fingerprints and the host out of the text.
+            raise CertificateMismatchError from exc
         except aiohttp.ClientConnectorDNSError as exc:
             # A name that does not resolve is a DNS problem on the Home
             # Assistant side, not a router problem: report it distinctly.

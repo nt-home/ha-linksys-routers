@@ -1,6 +1,6 @@
 [project]
 name = "ha-linksys-velop"
-version = "1.4.0"
+version = "1.5.0"
 description = "Home Assistant integration for Linksys Velop MX-series mesh (local JNAP)"
 requires-python = ">=3.14"
 license = { text = "MIT" }
@@ -33,10 +33,49 @@ disallow_untyped_defs = false
 disallow_untyped_calls = false
 disallow_untyped_decorators = false
 
+[tool.pylint.main]
+py-version = "3.14"
+jobs = 2
+ignore-patterns = ["\\._.*"]
+
+[tool.pylint.basic]
+# Home Assistant requires this exact module-level name.
+good-names = ["CONFIG_SCHEMA"]
+
+[tool.pylint."messages control"]
+# Each check below conflicts with Home Assistant conventions; ruff and mypy
+# strict already cover the code-quality ground, and Home Assistant core
+# disables the same checks.
+disable = [
+    # Home Assistant entity base classes declare optional hooks (press,
+    # install, release_notes, is_matching) that a subclass leaves out on purpose.
+    "abstract-method",
+    # Small single-purpose classes (value objects, guards) are intended.
+    "too-few-public-methods",
+    # Dataclass-style and factory signatures are bounded by what the router
+    # model and Home Assistant need, not by a count.
+    "too-many-arguments",
+    "too-many-positional-arguments",
+    "too-many-instance-attributes",
+    "too-many-locals",
+    "too-many-return-statements",
+    # Home Assistant platform setup functions must accept `hass` even when
+    # they do not use it.
+    "unused-argument",
+    # pylint/astroid cannot see the keyword arguments of Home Assistant
+    # EntityDescription subclasses (frozen dataclasses built through a
+    # metaclass), so every description raises a false positive. mypy strict
+    # checks these calls instead.
+    "unexpected-keyword-arg",
+]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
 addopts = "-p no:respx --cov=custom_components.ha_linksys_velop --cov-report=term-missing"
+markers = [
+    "security: security control tests",
+]
 
 [tool.coverage.run]
 branch = true

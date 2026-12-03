@@ -28,6 +28,18 @@ class NodeRole(StrEnum):
 
 
 @dataclass(frozen=True, slots=True)
+class ConnectionSettings:
+    """Decrypted connection details of one hub; the password stays out of reprs."""
+
+    host: str
+    port: int
+    use_ssl: bool
+    verify_ssl: bool
+    password: str = field(repr=False)
+    fingerprint: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class HubIdentity:
     """Unauthenticated identity of the primary node."""
 

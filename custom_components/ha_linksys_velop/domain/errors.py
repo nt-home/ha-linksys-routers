@@ -58,3 +58,7 @@ class SecretUnavailableError(VelopError):
 
 class OperationInProgressError(JnapResultError):
     """The hub is already running the requested operation."""
+
+
+class CertificateMismatchError(VelopError):
+    """The router presented a certificate other than the pinned one."""

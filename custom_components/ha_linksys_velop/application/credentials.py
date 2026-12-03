@@ -17,15 +17,24 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
-from homeassistant.const import CONF_PASSWORD
+from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_VERIFY_SSL
 from homeassistant.helpers.storage import Store
 from homeassistant.util.hass_dict import HassKey
 
-from ..const import DOMAIN
+from ..const import (
+    CONF_PINNED_FINGERPRINT,
+    CONF_USE_SSL,
+    DEFAULT_VERIFY_SSL,
+    DOMAIN,
+    SENSITIVE_KEYS,
+)
 from ..domain.errors import SecretUnavailableError
-from ..infrastructure.cipher import PasswordCipher, generate_key
+from ..domain.models import ConnectionSettings
+from ..infrastructure.cipher import PasswordCipher, generate_key, is_encrypted
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from homeassistant.core import HomeAssistant
 
 STORAGE_KEY = "ha_linksys_velop.key"
@@ -100,17 +109,17 @@ async def _async_load(hass: HomeAssistant, vault: _Vault, *, create: bool) -> No
     vault.keys = keys
 
 
-async def async_encrypt_password(hass: HomeAssistant, password: str) -> str:
-    """Encrypt a password for storage, creating the key on first use."""
+async def async_encrypt_password(hass: HomeAssistant, secret: str) -> str:
+    """Encrypt a value for storage, creating the key on first use."""
     vault = _vault(hass)
     async with vault.lock:
         await _async_load(hass, vault, create=True)
         assert vault.cipher is not None  # noqa: S101
-        return vault.cipher.encrypt(password)
+        return vault.cipher.encrypt(secret)
 
 
 async def async_decrypt_password(hass: HomeAssistant, stored: str) -> str:
-    """Decrypt a stored password; never creates a key.
+    """Decrypt a stored value; never creates a key.
 
     Raises:
         SecretUnavailableError: If the key is missing or the token is invalid.
@@ -120,6 +129,61 @@ async def async_decrypt_password(hass: HomeAssistant, stored: str) -> str:
         await _async_load(hass, vault, create=False)
         assert vault.cipher is not None  # noqa: S101
         return vault.cipher.decrypt(stored)
+
+
+async def async_encrypt_connection(
+    hass: HomeAssistant, settings: ConnectionSettings
+) -> dict[str, Any]:
+    """Return config entry data with host, port and password as ciphertext."""
+    data: dict[str, Any] = {
+        CONF_HOST: await async_encrypt_password(hass, settings.host),
+        CONF_PORT: await async_encrypt_password(hass, str(settings.port)),
+        CONF_PASSWORD: await async_encrypt_password(hass, settings.password),
+        CONF_USE_SSL: settings.use_ssl,
+        CONF_VERIFY_SSL: settings.verify_ssl,
+        # Always present, so an update that drops the pin overwrites an old one.
+        CONF_PINNED_FINGERPRINT: settings.fingerprint or None,
+    }
+    return data
+
+
+async def async_decrypt_connection(
+    hass: HomeAssistant, data: Mapping[str, Any]
+) -> ConnectionSettings:
+    """Decrypt the connection settings of one entry (setup and flows only).
+
+    Raises:
+        SecretUnavailableError: A value is missing, unreadable or malformed.
+    """
+    plain: dict[str, str] = {}
+    for key in SENSITIVE_KEYS:
+        stored = data.get(key)
+        if not isinstance(stored, str):
+            raise SecretUnavailableError
+        plain[key] = await async_decrypt_password(hass, stored)
+    try:
+        port = int(plain[CONF_PORT])
+    except ValueError as exc:
+        raise SecretUnavailableError from exc
+    pinned = data.get(CONF_PINNED_FINGERPRINT)
+    return ConnectionSettings(
+        host=plain[CONF_HOST],
+        port=port,
+        use_ssl=bool(data.get(CONF_USE_SSL, True)),
+        verify_ssl=bool(data.get(CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL)),
+        password=plain[CONF_PASSWORD],
+        fingerprint=pinned if isinstance(pinned, str) and pinned else None,
+    )
+
+
+def _sensitive(data: Mapping[str, Any]) -> list[str]:
+    """Return the keys of ``data`` that hold ciphertext (the password always)."""
+    return [
+        key
+        for key in SENSITIVE_KEYS
+        if key == CONF_PASSWORD
+        or (isinstance(data.get(key), str) and is_encrypted(data[key]))
+    ]
 
 
 async def _async_rotate_locked(hass: HomeAssistant, vault: _Vault) -> None:
@@ -136,7 +200,10 @@ async def _async_rotate_locked(hass: HomeAssistant, vault: _Vault) -> None:
     updated = {
         entry.entry_id: {
             **entry.data,
-            CONF_PASSWORD: cipher.rotate(str(entry.data.get(CONF_PASSWORD, ""))),
+            **{
+                k: cipher.rotate(str(entry.data.get(k, "")))
+                for k in _sensitive(entry.data)
+            },
         }
         for entry in hass.config_entries.async_entries(DOMAIN)
     }
@@ -165,7 +232,8 @@ async def _async_retire_locked(hass: HomeAssistant, vault: _Vault, data: Any) ->
     cipher = PasswordCipher(newest)
     try:
         for entry in hass.config_entries.async_entries(DOMAIN):
-            cipher.decrypt(str(entry.data.get(CONF_PASSWORD, "")))
+            for key in _sensitive(entry.data):
+                cipher.decrypt(str(entry.data.get(key, "")))
     except SecretUnavailableError:
         return  # an entry still needs an older key: keep every key in place
     await _store(hass).async_save(_record([newest], data.get(_ROTATED_AT)))

@@ -17,10 +17,16 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
       - name: Check the tag matches the manifest version
         run: |
           version="$(python3 -c "import json; print(json.load(open('custom_components/ha_linksys_velop/manifest.json'))['version'])")"
@@ -40,7 +46,23 @@ jobs:
             echo "No CHANGELOG.md section for ${VERSION}" >&2
             exit 1
           fi
+      - name: Build the release archive
+        run: |
+          mkdir dist
+          cd custom_components/ha_linksys_velop
+          zip -r -X ../../dist/ha_linksys_velop.zip . -x "*/__pycache__/*" "__pycache__/*"
+      - name: Generate the software bill of materials
+        run: |
+          python3 -c "import json;print('\n'.join(json.load(open('custom_components/ha_linksys_velop/manifest.json'))['requirements']))" > dist/runtime-requirements.txt
+          python3 -m venv .sbom-venv
+          if [ -s dist/runtime-requirements.txt ]; then .sbom-venv/bin/pip install -r dist/runtime-requirements.txt; fi
+          pip install cyclonedx-bom==9.0.0
+          cyclonedx-py environment .sbom-venv/bin/python --sv 1.7 --of JSON --output-reproducible -o dist/sbom.cdx.json
+      - name: Attest the build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/ha_linksys_velop.zip
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${GITHUB_REF_NAME}" --title "${GITHUB_REF_NAME}" --notes-file release-notes.md --latest
+        run: gh release create "${GITHUB_REF_NAME}" dist/ha_linksys_velop.zip dist/sbom.cdx.json --title "${GITHUB_REF_NAME}" --notes-file release-notes.md --latest

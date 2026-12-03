@@ -17,10 +17,17 @@ PLATFORMS: list[Platform] = [
 ]
 
 CONF_USE_SSL = "use_ssl"
+# SHA-256 of the router certificate (hex) trusted on first use; absent = no pin.
+CONF_PINNED_FINGERPRINT = "pinned_fingerprint"
+# Form-only switch: trust the certificate the router presents now.
+CONF_PIN_CERTIFICATE = "pin_certificate"
+# Config entry values stored as ciphertext (the port as text).
+SENSITIVE_KEYS = ("host", "port", "password")
 
 DEFAULT_USE_SSL = True
 DEFAULT_VERIFY_SSL = False
-CONFIG_ENTRY_MINOR_VERSION = 2
+DEFAULT_PIN_CERTIFICATE = True
+CONFIG_ENTRY_MINOR_VERSION = 3
 
 OPT_FAST_INTERVAL = "fast_interval"
 OPT_SLOW_INTERVAL = "slow_interval"
@@ -59,6 +66,7 @@ SERVICE_ROTATE_KEY = "rotate_secret_key"
 ISSUE_ACCOUNT_LOCKED = "account_locked"
 ISSUE_CERT_VERIFICATION_DISABLED = "certificate_verification_disabled"
 ISSUE_PLAIN_HTTP = "plain_http"
+ISSUE_CERTIFICATE_CHANGED = "certificate_changed"
 # The whole setup probe (identity, credentials, nodes) must finish within this.
 PROBE_TIMEOUT_SECONDS = 30
 

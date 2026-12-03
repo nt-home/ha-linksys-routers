@@ -20,10 +20,13 @@ from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.ha_linksys_velop import config_flow
 from custom_components.ha_linksys_velop.application.credentials import (
+    async_decrypt_connection,
     async_decrypt_password,
+    async_encrypt_connection,
     async_encrypt_password,
 )
 from custom_components.ha_linksys_velop.const import (
+    CONF_PINNED_FINGERPRINT,
     CONF_USE_SSL,
     DOMAIN,
     OPT_AREAS,
@@ -40,6 +43,7 @@ from custom_components.ha_linksys_velop.domain.errors import (
     InvalidHostError,
     VelopError,
 )
+from custom_components.ha_linksys_velop.domain.models import ConnectionSettings
 from custom_components.ha_linksys_velop.domain.validation import validate_host
 from tests.emulator.server import (
     PASSWORD,
@@ -118,15 +122,26 @@ async def test_user_flow_happy_path(hass: HomeAssistant, emulator: Emulator) -> 
     result = await _submit_user(hass, emulator)
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Velop MX2000 5678"
-    assert result["data"] == {
-        CONF_HOST: "127.0.0.1",
-        CONF_PORT: emulator.port,
-        CONF_USE_SSL: False,
-        CONF_VERIFY_SSL: False,
-        CONF_PASSWORD: result["data"][CONF_PASSWORD],
+    data = result["data"]
+    assert set(data) == {
+        CONF_HOST,
+        CONF_PORT,
+        CONF_USE_SSL,
+        CONF_VERIFY_SSL,
+        CONF_PASSWORD,
+        CONF_PINNED_FINGERPRINT,
     }
-    assert result["data"][CONF_PASSWORD].startswith("enc:v1:")
-    assert PASSWORD not in str(result["data"])
+    assert data[CONF_PINNED_FINGERPRINT] is None
+    assert data[CONF_USE_SSL] is False
+    assert data[CONF_VERIFY_SSL] is False
+    # Host, port and password are ciphertext at rest.
+    for key in (CONF_HOST, CONF_PORT, CONF_PASSWORD):
+        assert data[key].startswith("enc:v1:")
+    assert "127.0.0.1" not in str(data)
+    assert str(emulator.port) not in str(data)
+    assert PASSWORD not in str(data)
+    stored = await async_decrypt_connection(hass, data)
+    assert (stored.host, stored.port) == ("127.0.0.1", emulator.port)
     assert await _stored(hass, result["result"]) == PASSWORD
     # No node picker: every node is added and HA's own dialog assigns areas.
     assert result["options"] == {}
@@ -319,9 +334,13 @@ async def test_user_flow_duplicate_updates_host(
 ) -> None:
     """Configuring a known hub aborts and refreshes host and port."""
     mock_entry.add_to_hass(hass)
-    hass.config_entries.async_update_entry(
-        mock_entry, data={**mock_entry.data, CONF_HOST: "192.0.2.77", CONF_PORT: 81}
+    moved = await async_encrypt_connection(
+        hass,
+        ConnectionSettings(
+            host="192.0.2.77", port=81, use_ssl=False, verify_ssl=False, password="old"
+        ),
     )
+    hass.config_entries.async_update_entry(mock_entry, data=moved)
     with patch(
         "custom_components.ha_linksys_velop.async_setup_entry", return_value=True
     ):
@@ -329,9 +348,9 @@ async def test_user_flow_duplicate_updates_host(
         await hass.async_block_till_done()
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "already_configured"
-    assert mock_entry.data[CONF_HOST] == "127.0.0.1"
-    assert mock_entry.data[CONF_PORT] == emulator.port
-    assert await _stored(hass, mock_entry) == PASSWORD
+    stored = await async_decrypt_connection(hass, mock_entry.data)
+    assert (stored.host, stored.port) == ("127.0.0.1", emulator.port)
+    assert stored.password == PASSWORD
 
 
 async def test_user_flow_bridge_mode(hass: HomeAssistant, emulator: Emulator) -> None:
