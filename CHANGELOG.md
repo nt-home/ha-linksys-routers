@@ -4,6 +4,31 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-03
+
+### Added
+
+- Audit log: setup, reauthentication, reconfiguration, option changes, failed sign-in, reboot, channel scan, speed check, key rotation, refused access and a connection saved over plain HTTP or without certificate checks are written by the `custom_components.ha_linksys_velop.audit` logger with the outcome, the entry id and the Home Assistant user id, never a password, key or address
+- `ha_linksys_velop.rotate_secret_key` action (administrators only) and an automatic yearly rotation of the password encryption key; every stored password is re-encrypted first and the previous key is removed after a day, so a crash cannot leave ciphertext without its key
+- Repair issues for a hub reached over plain HTTP and for HTTPS without certificate verification
+- Overall 30 second limit on the setup check of a hub
+- One request at a time per hub, so a refresh, a reboot and a scan never interleave their sign-ins
+- Tests for the administrator checks, audit records, key rotation and retirement, repair issues, request ordering, the bounded setup check and the layer import rules
+- Exceptions register with owner and review date in `SECURITY.md`
+
+### Changed
+
+- **Breaking:** the **Reboot**, **Find channels** and **Check speed** buttons and the `refresh_now` action now refuse non-administrators; automations and scripts, which run without a user, are still allowed
+- The key store holds a newest-first list of keys with the time of the last rotation; a store written by an earlier version is read as a one-key list
+- The account locked repair issue is linked to its config entry and is removed with it
+- Diagnostics also redact the port
+- GitHub Actions are pinned to commit SHAs, and `pytest-cov` and `pip-audit` are pinned in `requirements_test.txt`
+- Bump the integration version to 1.4.0 in the manifest, `pyproject.toml` and the README badge
+
+### Security
+
+- A non-administrator can no longer restart the mesh, start a channel scan or start a speed check by pressing a button entity, which bypassed the administrator-only `reboot_node` action
+
 ## [1.3.5] - 2026-12-02
 
 ### Added
@@ -248,7 +273,8 @@ First stable release.
 - `reboot_node` and `refresh_now` actions, redacted diagnostics, repair issue for locked admin accounts.
 - Emulated JNAP router test harness (router mode, bridge mode, self-signed HTTPS, failure modes).
 
-[Unreleased]: https://github.com/nt-home/ha-linksys-velop/compare/v1.3.5...HEAD
+[Unreleased]: https://github.com/nt-home/ha-linksys-velop/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/nt-home/ha-linksys-velop/compare/v1.3.5...v1.4.0
 [1.3.5]: https://github.com/nt-home/ha-linksys-velop/compare/v1.3.4...v1.3.5
 [1.3.4]: https://github.com/nt-home/ha-linksys-velop/compare/v1.3.3...v1.3.4
 [1.3.3]: https://github.com/nt-home/ha-linksys-velop/compare/v1.3.2...v1.3.3

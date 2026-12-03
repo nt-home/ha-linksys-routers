@@ -108,6 +108,9 @@ class JnapTransport:
         self._host = host
         self._port = port
         self._use_ssl = use_ssl
+        # One request in flight per hub: a small router CPU, and a refresh,
+        # a reboot and a scan must not interleave their login attempts.
+        self._lock = asyncio.Lock()
         self._auth = (
             "Basic " + base64.b64encode(f"{USERNAME}:{password}".encode()).decode()
             if password is not None
@@ -140,16 +143,19 @@ class JnapTransport:
         connection, and every JNAP call is a POST. A read is safe to repeat
         (RFC 9110, section 9.2.2); a write such as a reboot is never repeated.
         """
-        try:
+        async with self._lock:
+            try:
+                return await self._send(
+                    action, body, authenticated=authenticated, host=host
+                )
+            except _TransientError as exc:
+                if not read_only:
+                    raise
+                _LOGGER.debug("Repeating a read after: %s", exc)
+            await asyncio.sleep(RETRY_DELAY)
             return await self._send(
                 action, body, authenticated=authenticated, host=host
             )
-        except _TransientError as exc:
-            if not read_only:
-                raise
-            _LOGGER.debug("Repeating a read after: %s", exc)
-        await asyncio.sleep(RETRY_DELAY)
-        return await self._send(action, body, authenticated=authenticated, host=host)
 
     async def _send(
         self,

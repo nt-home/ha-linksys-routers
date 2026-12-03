@@ -164,6 +164,14 @@
     "account_locked": {
       "title": "Velop admin sign-in locked",
       "description": "The router locked or delayed admin sign-in after failed attempts. Wait a few minutes, then reauthenticate the integration."
+    },
+    "plain_http": {
+      "title": "{title} sends its password unencrypted",
+      "description": "Home Assistant reaches {title} over plain HTTP, so the admin password crosses your network in clear text. Reconfigure the integration and turn on Use SSL if your router or proxy offers HTTPS."
+    },
+    "certificate_verification_disabled": {
+      "title": "{title} does not verify the router certificate",
+      "description": "Home Assistant does not check the HTTPS certificate of {title}, so anyone who can impersonate the router on your network can capture the admin password. This is the default because the router's own certificate is self-signed. If a proxy with a valid certificate is in front of the router, reconfigure the integration and turn on Verify SSL certificate; otherwise ignore this issue."
     }
   },
   "entity": {
@@ -343,7 +351,11 @@
     },
     "refresh_now": {
       "name": "Refresh now",
-      "description": "Refreshes all Velop data immediately."
+      "description": "Refreshes all Velop data immediately. Administrators only."
+    },
+    "rotate_secret_key": {
+      "name": "Rotate encryption key",
+      "description": "Creates a new key for the stored admin passwords and re-encrypts them. The previous key is kept for a day, then removed. Administrators only; this also happens automatically once a year."
     }
   }
 }

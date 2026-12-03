@@ -1,6 +1,6 @@
 # Linksys Velop for Home Assistant
 
-![Language](https://img.shields.io/badge/language-Python-blue) ![Version](https://img.shields.io/badge/version-1.3.5-informational) ![License](https://img.shields.io/badge/license-MIT-green) ![Build](https://img.shields.io/github/actions/workflow/status/nt-home/ha-linksys-velop/ci.yml)
+![Language](https://img.shields.io/badge/language-Python-blue) ![Version](https://img.shields.io/badge/version-1.4.0-informational) ![License](https://img.shields.io/badge/license-MIT-green) ![Build](https://img.shields.io/github/actions/workflow/status/nt-home/ha-linksys-velop/ci.yml)
 
 Local control of a Linksys Velop MX-series mesh (built for the MX2000 / Atlas 6, compatible with other MX models) over the JNAP HTTP API. No cloud. Not affiliated with Linksys.
 
@@ -21,6 +21,11 @@ Local control of a Linksys Velop MX-series mesh (built for the MX2000 / Atlas 6,
 - **Use SSL** is on by default. The port never changes it: the values you enter are used as given. An empty port means 443 with SSL, or 80 without.
 - **Verify SSL certificate** is off by default (the router uses a self-signed certificate); turn it on when a proxy with a valid certificate sits in front of the node. It only applies with **Use SSL**.
 - The admin password is stored encrypted and decrypted only when a connection is built. A failed form never sends it back to the browser, and changing the address, port or SSL setting in **Reconfigure** asks for the password again.
+- **Key rotation**: the encryption key is replaced automatically once a year and on demand with the `rotate_secret_key` action; every stored password is re-encrypted and the previous key is removed after a day.
+- **Administrator-only changes**: the **Reboot**, **Find channels** and **Check speed** buttons and every action refuse a non-administrator, and the refusal is audited. Automations and scripts, which run without a user, are allowed.
+- **Audit log**: setup, reauthentication, reconfiguration, option changes, failed sign-in, reboot, channel scan, speed check, key rotation and refused access are logged by `custom_components.ha_linksys_velop.audit` with the outcome and the Home Assistant user id, never a password, key or address.
+- **Repairs** warn about a hub reached over plain HTTP or over HTTPS without certificate verification until the connection is changed.
+- One request at a time is sent to the router, and the setup check gives up after 30 seconds, so a slow router is never hit by overlapping logins.
 - All mesh nodes (primary and children) are added; the hub device has the child nodes linked underneath it.
 - Works in router and bridge mode (the hub-wide client total, client events and device trackers exist only in router mode).
 - Reconfigure, re-authenticate and tune options: refresh intervals, node names, areas, included nodes, client join and leave events, presence tracking.
@@ -61,7 +66,7 @@ Local control of a Linksys Velop MX-series mesh (built for the MX2000 / Atlas 6,
 
 Home Assistant 2026.11+: open **Settings → Marketplace → Add from link**, enter this repository, then select **Install**. Older versions: add it as a HACS custom repository with category _Integration_.
 
-Updates reach Home Assistant only through a published GitHub release. Pushing a tag such as `v1.3.5` runs the **Release** workflow, which checks the tag against the manifest version and publishes the release with the matching `CHANGELOG.md` section as its notes. After a release, open **Settings → Updates**, install the update and restart Home Assistant. The new entities (for example **Availability**) appear after the restart. A repository added from a link is checked for new releases every 48 hours.
+Updates reach Home Assistant only through a published GitHub release. Pushing a tag such as `v1.4.0` runs the **Release** workflow, which checks the tag against the manifest version and publishes the release with the matching `CHANGELOG.md` section as its notes. After a release, open **Settings → Updates**, install the update and restart Home Assistant. The new entities (for example **Availability**) appear after the restart. A repository added from a link is checked for new releases every 48 hours.
 
 For development, install the tooling:
 
@@ -78,14 +83,14 @@ Add the integration from **Settings → Devices & services**. Configuration file
 - **Could not resolve the router's host name** means Home Assistant's own DNS failed, not the router. If you enter a host name (for example a reverse-proxy address), Home Assistant must be able to resolve it; check **Settings → System → Network → DNS servers** or enter the router's IP address instead.
 - **Could not reach the router: …** ends with the cause, for example `HTTP 502 (text/html) from 192.0.2.10, Server header: haproxy` (a reverse proxy answered, not the router), `the server closed the connection`, `TLS error: …` or the operating-system error for a refused connection. The text appears in the Home Assistant log when the hub is lost, in the setup retry reason and in the add-hub form log. An answer of HTTP 502, 503 or 504, or a connection closed without an answer, is a reachability problem: reads are repeated once at once, so a proxy that closed its idle connection to the router does not make every entity unavailable. Writes such as a reboot are never repeated. A redirect (for example HTTP to HTTPS on the proxy) is not followed; the message names the target scheme and host, so fix the port and **Use SSL** to match.
 - **Use SSL** off sends the admin password unencrypted over your network.
-- The password is encrypted in the config entry; the key is a separate private file, `.storage/ha_linksys_velop.key`. If that key is lost, Home Assistant asks for the password again. The key file is deleted when the last hub is removed. Anyone who can read your whole `.storage` folder or a full backup can read both files, so protect disk and backups. See [SECURITY.md](SECURITY.md).
+- The password is encrypted in the config entry; the keys are a separate private file, `.storage/ha_linksys_velop.key`. If that file is lost, Home Assistant asks for the password again. The file is deleted when the last hub is removed. Anyone who can read your whole `.storage` folder or a full backup can read both files, so protect disk and backups. See [SECURITY.md](SECURITY.md).
 - Host names such as `localhost`, `127.1` or `*.localhost`, and loopback, link-local, multicast and reserved addresses, are refused. The fallback node reboot contacts only a private IP address reported by the router.
 - Client names, MACs and IPs are not exposed unless you enable presence tracking or client join and leave events; diagnostics are redacted.
 - In **Velop options**, open the **Clients** card and switch on **Client join and leave events**. The integration reloads and each node gets a **Network client activity** event entity. In bridge mode the router reports no clients, so none is created.
 
 ## API Reference
 
-Home Assistant actions: `ha_linksys_velop.reboot_node` (device target, Home Assistant administrators only) and `ha_linksys_velop.refresh_now`.
+Home Assistant actions, all for Home Assistant administrators only: `ha_linksys_velop.reboot_node` (device target), `ha_linksys_velop.refresh_now` and `ha_linksys_velop.rotate_secret_key` (replaces the encryption key and re-encrypts the stored passwords).
 
 `reboot_node` fields: `device_id` (one or more nodes), `wait_for_online` (default off) and `timeout` (seconds, 30 to 1800, default 300; used only with `wait_for_online`). With `wait_for_online` the call fails with an error when a node is not back before the timeout.
 
@@ -94,7 +99,7 @@ Home Assistant actions: `ha_linksys_velop.reboot_node` (device target, Home Assi
 Both restart a node through the same command, with the same 60 s repeat guard and the same **node_reboot_requested** event. Use:
 
 - **Linksys Velop: Reboot node** (action) in automations and scripts. It reboots several nodes in one step and is the only one that can wait for the nodes to come back (**Wait for online**).
-- **Press button** on the node's **Reboot** entity for a dashboard button or a single node you pick by entity. It returns as soon as the router accepts the command and cannot wait.
+- **Press button** on the node's **Reboot** entity for a dashboard button or a single node you pick by entity. It returns as soon as the router accepts the command and cannot wait. Like the action, it works only for administrators.
 
 Rebooting the primary node restarts the whole mesh.
 
@@ -260,7 +265,7 @@ Run the linters, type check and test suite against an emulated JNAP router (`tes
 ruff check . && ruff format --check . && mypy custom_components && pytest
 ```
 
-The suite covers the domain, infrastructure and application layers, the config flow, password encryption, key removal, address validation, administrator-only actions, certificate verification and the platforms.
+The suite covers the domain, infrastructure and application layers (including an import-rule test for the layers), the config flow, password encryption, key rotation and removal, address validation, administrator-only actions and buttons, audit records, repair issues, request ordering, certificate verification and the platforms.
 
 ## License
 

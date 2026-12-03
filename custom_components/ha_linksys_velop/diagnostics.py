@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.diagnostics import async_redact_data
-from homeassistant.const import CONF_HOST, CONF_PASSWORD
+from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT
 
 from .const import OPT_AREAS, OPT_INCLUDED_CHILDREN, OPT_TRACKED_CLIENTS
 
@@ -18,6 +18,7 @@ if TYPE_CHECKING:
 TO_REDACT = {
     CONF_PASSWORD,
     CONF_HOST,
+    CONF_PORT,
     OPT_AREAS,
     OPT_INCLUDED_CHILDREN,
     OPT_TRACKED_CLIENTS,
