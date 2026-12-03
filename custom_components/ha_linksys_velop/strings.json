@@ -316,10 +316,10 @@
         "name": "Mesh parent node"
       },
       "speed_test_download": {
-        "name": "Speed check download"
+        "name": "Speed check bandwidth download"
       },
       "speed_test_upload": {
-        "name": "Speed check upload"
+        "name": "Speed check bandwidth upload"
       },
       "speed_test_latency": {
         "name": "Speed check ping"

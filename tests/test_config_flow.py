@@ -630,7 +630,7 @@ async def test_options_flow_full(
     assert form["type"] is FlowResultType.FORM
     assert form["step_id"] == "init"
     cards = _cards(form)
-    assert list(cards) == ["refresh", "nodes", "presence"]
+    assert list(cards) == ["nodes", "refresh", "presence"]
     assert set(cards["refresh"]) == {OPT_FAST_INTERVAL, OPT_SLOW_INTERVAL}
     # The primary node has no remove switch; child nodes do, default off.
     mesh = cards["nodes"]
@@ -730,7 +730,7 @@ async def test_options_flow_full(
     # be brought back; an unchanged name is not stored as a user name.
     form = await hass.config_entries.options.async_init(mock_entry.entry_id)
     cards = _cards(form)
-    assert list(cards) == ["refresh", "nodes", "presence"]
+    assert list(cards) == ["nodes", "refresh", "presence"]
     assert cards["nodes"][_k(LABEL_3, "Remove node")].default() is True
     assert cards["nodes"][_k(LABEL_1, "Name")].default() == "Hall hub"
     suggested = {
@@ -846,7 +846,7 @@ async def test_options_form_serialises_for_the_frontend(
     fields = probatio.to_field_list(
         form["data_schema"], custom_serializer=cv.custom_serializer
     )
-    assert [f["name"] for f in fields] == ["refresh", "nodes", "presence"]
+    assert [f["name"] for f in fields] == ["nodes", "refresh", "presence"]
     assert all(f["type"] == "expandable" for f in fields)
     nodes = next(f for f in fields if f["name"] == "nodes")
     # Home Assistant does not support nesting sections, so every field is flat.

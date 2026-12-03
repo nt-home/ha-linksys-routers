@@ -725,17 +725,20 @@ async def test_activity_entities_created(
         "button.living_room_check_speed",
         "binary_sensor.living_room_mesh_channel_scan_running",
         "binary_sensor.living_room_speed_check_running",
-        "sensor.living_room_speed_check_download",
-        "sensor.living_room_speed_check_upload",
+        "sensor.living_room_speed_check_bandwidth_download",
+        "sensor.living_room_speed_check_bandwidth_upload",
         "sensor.living_room_speed_check_ping",
         "sensor.living_room_speed_check_last_run",
     ):
         assert hass.states.get(entity_id) is not None, entity_id
     assert hass.states.get("button.bedroom_find_channels") is None
     assert hass.states.get("button.bedroom_check_speed") is None
-    assert hass.states.get("sensor.living_room_speed_check_download").state == "unknown"
+    assert (
+        hass.states.get("sensor.living_room_speed_check_bandwidth_download").state
+        == "unknown"
+    )
     registry = er.async_get(hass)
-    entry = registry.async_get("sensor.living_room_speed_check_download")
+    entry = registry.async_get("sensor.living_room_speed_check_bandwidth_download")
     assert entry is not None
     assert entry.entity_category is not None
     assert entry.entity_category.value == "diagnostic"
@@ -760,7 +763,7 @@ async def test_activity_entities_absent_when_unsupported(
         "button.living_room_check_speed",
         "binary_sensor.living_room_mesh_channel_scan_running",
         "binary_sensor.living_room_speed_check_running",
-        "sensor.living_room_speed_check_download",
+        "sensor.living_room_speed_check_bandwidth_download",
     ):
         assert hass.states.get(entity_id) is None, entity_id
 
@@ -807,8 +810,14 @@ async def test_speed_check_button_events_and_sensors(
         3.0,
     )
     assert done["device_id"]
-    assert hass.states.get("sensor.living_room_speed_check_download").state == "92.0"
-    assert hass.states.get("sensor.living_room_speed_check_upload").state == "95.0"
+    assert (
+        hass.states.get("sensor.living_room_speed_check_bandwidth_download").state
+        == "92.0"
+    )
+    assert (
+        hass.states.get("sensor.living_room_speed_check_bandwidth_upload").state
+        == "95.0"
+    )
     assert hass.states.get("sensor.living_room_speed_check_ping").state == "3.0"
     assert (
         hass.states.get("sensor.living_room_speed_check_last_run").state
@@ -1153,6 +1162,28 @@ async def test_entity_names_sort_in_priority_order(
             key=str.casefold,
         )
         assert controls[-1] == "Reboot"
+
+
+async def test_speed_check_bandwidth_entities_sort_together(
+    hass: HomeAssistant, mock_entry: MockConfigEntry
+) -> None:
+    """The device page sorts by name: download and upload sit side by side."""
+    await _setup(hass, mock_entry)
+    registry = er.async_get(hass)
+    hub = registry.async_get("sensor.living_room_speed_check_bandwidth_download")
+    assert hub is not None
+    names = sorted(
+        (
+            str(e.original_name)
+            for e in er.async_entries_for_config_entry(registry, mock_entry.entry_id)
+            if e.device_id == hub.device_id
+            and not e.disabled
+            and str(e.original_name).startswith("Speed check")
+        ),
+        key=str.casefold,
+    )
+    position = names.index("Speed check bandwidth download")
+    assert names[position + 1] == "Speed check bandwidth upload"
 
 
 async def test_online_since_sensor_and_reboot_event(

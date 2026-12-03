@@ -4,6 +4,17 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-03
+
+### Changed
+
+- **Velop options** lists the **Mesh nodes** card first, ahead of **Refresh** and **Clients**
+- **Speed check download** and **Speed check upload** are renamed **Speed check bandwidth download** and **Speed check bandwidth upload**, so the device page, which sorts by name, shows them side by side; existing installs keep their entity IDs
+
+### Added
+
+- Tests for the options card order and for the adjacent bandwidth entities
+
 ## [1.5.0] - 2026-12-03
 
 ### Added
@@ -291,7 +302,8 @@ First stable release.
 - `reboot_node` and `refresh_now` actions, redacted diagnostics, repair issue for locked admin accounts.
 - Emulated JNAP router test harness (router mode, bridge mode, self-signed HTTPS, failure modes).
 
-[Unreleased]: https://github.com/nt-home/ha-linksys-velop/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/nt-home/ha-linksys-velop/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/nt-home/ha-linksys-velop/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/nt-home/ha-linksys-velop/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/nt-home/ha-linksys-velop/compare/v1.3.5...v1.4.0
 [1.3.5]: https://github.com/nt-home/ha-linksys-velop/compare/v1.3.4...v1.3.5

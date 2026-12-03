@@ -447,7 +447,7 @@ class VelopOptionsFlow(OptionsFlowWithReload):
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Edit options, grouped into refresh, mesh nodes and presence cards."""
+        """Edit options, grouped into mesh nodes, refresh and presence cards."""
         entry = self.config_entry
         coordinator = getattr(entry, "runtime_data", None)
         nodes = coordinator.all_nodes if coordinator else ()
@@ -487,16 +487,16 @@ class VelopOptionsFlow(OptionsFlowWithReload):
                 )
             ),
         }
-        schema: dict[Any, Any] = {
-            probatio.Required(SECTION_REFRESH): section(
-                probatio.Schema(refresh), {"collapsed": False}
-            )
-        }
+        # The frontend draws sections in schema order: Mesh nodes come first.
+        schema: dict[Any, Any] = {}
         if nodes:
             schema[probatio.Required(SECTION_NODES)] = section(
                 probatio.Schema(self._node_fields(nodes, labels)),
                 {"collapsed": False},
             )
+        schema[probatio.Required(SECTION_REFRESH)] = section(
+            probatio.Schema(refresh), {"collapsed": False}
+        )
         presence: dict[Any, Any] = {
             probatio.Optional(
                 OPT_CLIENT_EVENTS, default=opts.get(OPT_CLIENT_EVENTS, False)
