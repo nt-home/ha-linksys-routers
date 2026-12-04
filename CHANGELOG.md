@@ -4,6 +4,19 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-12-04
+
+### Changed
+
+- Bumped version to 1.6.1
+- Updated `technical.implementation.instructions` documentation
+- Updated `product.requirements.instructions` documentation
+- Updated `README` documentation
+
+### Removed
+
+- Removed `docs/samples` directory
+
 ## [1.6.0] - 2026-12-03
 
 ### Changed
@@ -302,7 +315,8 @@ First stable release.
 - `reboot_node` and `refresh_now` actions, redacted diagnostics, repair issue for locked admin accounts.
 - Emulated JNAP router test harness (router mode, bridge mode, self-signed HTTPS, failure modes).
 
-[Unreleased]: https://github.com/nt-home/ha-linksys-velop/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/nt-home/ha-linksys-velop/compare/v1.6.1...HEAD
+[1.6.1]: https://github.com/nt-home/ha-linksys-velop/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/nt-home/ha-linksys-velop/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/nt-home/ha-linksys-velop/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/nt-home/ha-linksys-velop/compare/v1.3.5...v1.4.0
