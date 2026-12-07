@@ -45,6 +45,7 @@ RETRY_DELAY = 1.0
 _GATEWAY_STATUSES = frozenset({502, 503, 504})
 
 RESULT_OK = "OK"
+RESULT_UNKNOWN_ACTION = "_ErrorUnknownAction"
 _AUTH_RESULTS = frozenset({"_ErrorUnauthorized", "ErrorInvalidAdminPassword"})
 _LOCK_RESULTS = frozenset({"ErrorAdminAccountLocked", "ErrorPasswordCheckDelayed"})
 _IN_PROGRESS_RESULT = "ErrorAutoChannelSelectionAlreadyInProgress"
@@ -83,7 +84,7 @@ def raise_for_result(result: str) -> None:
         raise InvalidAuthError
     if result in _LOCK_RESULTS:
         raise AccountLockedError
-    if result == "_ErrorUnknownAction":
+    if result == RESULT_UNKNOWN_ACTION:
         raise UnknownActionError(result)
     if result == "ErrorDeviceNotInMasterMode":
         raise NotPrimaryNodeError

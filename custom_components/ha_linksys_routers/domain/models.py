@@ -8,8 +8,12 @@ from enum import StrEnum
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 
+from .catalog import family_of
+
 if TYPE_CHECKING:
     from collections.abc import Mapping
+
+    from .catalog import ProductFamily
 
 
 class NetworkMode(StrEnum):
@@ -49,6 +53,20 @@ class HubIdentity:
     hardware: str | None = None
     manufacturer: str = "Linksys"
     services: frozenset[str] = frozenset()
+
+    @property
+    def family(self) -> ProductFamily:
+        """Return the product family of the hub."""
+        return family_of(self.model)
+
+    def offers(self, service: str) -> bool:
+        """Return True when the advertised services include ``service``.
+
+        ``service`` is a path below ``http://linksys.com/jnap/`` without the
+        version suffix, for example ``router/Router``. An empty services list
+        offers nothing, so an unadvertised action is never called.
+        """
+        return any(s.split("/jnap/", 1)[-1].startswith(service) for s in self.services)
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,6 +140,27 @@ class SystemStats:
     online_since: datetime | None = None
 
 
+# Link states of an Ethernet port, as the enum options of its sensor.
+LINK_STATES = ("no_link", "10mbps", "100mbps", "1gbps", "2.5gbps", "5gbps", "10gbps")
+LINK_OTHER = "other"
+
+
+@dataclass(frozen=True, slots=True)
+class EthernetPorts:
+    """Link state of the WAN port and of each LAN port (``LINK_STATES`` or other)."""
+
+    wan: str | None = None
+    lan: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class HubSettings:
+    """Read-only hub settings; None means the router does not report them."""
+
+    guest_enabled: bool | None = None
+    upnp_enabled: bool | None = None
+
+
 SPEED_TEST_SUCCESS = "Success"
 
 
@@ -164,6 +203,7 @@ class FastSnapshot:
     clients: tuple[Client, ...] = ()
     channel_scan_running: bool | None = None
     speed_test: SpeedTestState | None = None
+    ports: EthernetPorts | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -174,6 +214,7 @@ class SlowSnapshot:
         default_factory=lambda: MappingProxyType({})
     )
     stats: SystemStats = SystemStats()
+    settings: HubSettings | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -188,6 +229,8 @@ class HubSnapshot:
     stats: SystemStats
     channel_scan_running: bool | None = None
     speed_test: SpeedTestState | None = None
+    ports: EthernetPorts | None = None
+    settings: HubSettings | None = None
     node_by_serial: dict[str, Node] = field(init=False, repr=False, compare=False)
     client_by_mac: dict[str, Client] = field(init=False, repr=False, compare=False)
 

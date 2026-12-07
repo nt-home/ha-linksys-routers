@@ -4,6 +4,24 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-07
+
+### Added
+
+- Support for the Linksys MAX-STREAM MR-series, verified read-only on an MR7350 (model number `MR73`, firmware 1.1.7): it uses the same JNAP setup, coordinator, nodes, events and buttons as the Velop MX-series
+- Product family catalog in the domain layer (`velop_mx`, `max_stream_mr`, `unknown`) with marketing names, so the MR7350 hub device shows the model as "MR7350 MAX-STREAM AX1800" and a new entry is titled "Linksys MR7350 xxxx"
+- WAN port link and LAN port link diagnostic sensors from `router/GetEthernetPortConnections`, one sensor per port as reported by the router
+- Guest Wi-Fi and UPnP read-only diagnostic binary sensors from `guestnetwork/GetGuestRadioSettings` and `routerupnp/GetUPnPSettings`
+- Capability gating: the new reads are sent only when `GetDeviceInfo` advertises the matching service, and an action the router rejects as unknown is not tried again
+- `family`, Ethernet port and setting facts in the diagnostics download, still without identifying data
+- Emulated MR7350 (single node, four LAN ports, uptime-only statistics) with domain, mapper, client and end-to-end tests
+- Epic E-13 and requirements REQ-MR-01 to REQ-MR-11 in the product requirements
+
+### Changed
+
+- **Breaking:** the supported scope widens from the Velop MX-series to Linksys routers, so hub devices of recognised models show the catalog model name; entity unique IDs and stored data keep their format and need no migration
+- Updated the README and product requirements to describe MR-series support and its differences from the MX-series
+
 ## [2.0.2] - 2026-12-07
 
 ### Changed
@@ -339,7 +357,8 @@ First stable release.
 - `reboot_node` and `refresh_now` actions, redacted diagnostics, repair issue for locked admin accounts.
 - Emulated JNAP router test harness (router mode, bridge mode, self-signed HTTPS, failure modes).
 
-[Unreleased]: https://github.com/nt-home/ha-linksys-routers/compare/v2.0.2...HEAD
+[Unreleased]: https://github.com/nt-home/ha-linksys-routers/compare/v3.0.0...HEAD
+[3.0.0]: https://github.com/nt-home/ha-linksys-routers/compare/v2.0.2...v3.0.0
 [2.0.2]: https://github.com/nt-home/ha-linksys-routers/compare/v2.0.1...v2.0.2
 [2.0.1]: https://github.com/nt-home/ha-linksys-routers/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/nt-home/ha-linksys-routers/compare/v1.6.1...v2.0.0

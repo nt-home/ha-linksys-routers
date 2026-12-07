@@ -12,6 +12,12 @@
       },
       "speed_test_running": {
         "default": "mdi:speedometer"
+      },
+      "guest_network": {
+        "default": "mdi:wifi-star"
+      },
+      "upnp": {
+        "default": "mdi:router-network"
       }
     },
     "sensor": {
@@ -80,6 +86,12 @@
       },
       "firmware_version": {
         "default": "mdi:tag-text-outline"
+      },
+      "wan_port": {
+        "default": "mdi:ethernet"
+      },
+      "lan_port": {
+        "default": "mdi:ethernet"
       }
     },
     "event": {

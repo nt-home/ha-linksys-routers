@@ -66,6 +66,7 @@ from .const import (
     OPT_TRACK_ALL,
     OPT_TRACKED_CLIENTS,
 )
+from .domain.catalog import short_name
 from .domain.errors import (
     AccountLockedError,
     CannotConnectError,
@@ -314,8 +315,9 @@ class LinksysConfigFlow(ConfigFlow, domain=DOMAIN):
                 self._abort_if_unique_id_configured(updates=dict(self._data))
                 identity = self._probe.identity
                 self._audit_new_settings("setup")
+                model = short_name(identity.model)
                 return self.async_create_entry(
-                    title=f"Linksys {identity.model} {identity.serial[-4:]}",
+                    title=f"Linksys {model} {identity.serial[-4:]}",
                     data=self._data,
                 )
         return self.async_show_form(

@@ -14,6 +14,8 @@ from aiohttp.test_utils import TestServer
 BASE = "http://linksys.com/jnap/"
 PASSWORD = "example-password"  # noqa: S105
 PRIMARY_SERIAL = "12K10M12345678"
+MR_SERIAL = "33C10M20000001"
+MR_DEVICE_ID = "mr-node-1"
 
 
 def node_device(
@@ -102,6 +104,14 @@ class Emulator:
     speed_running: bool = False
     speed_starts: int = 0
     reject_wrapped_transaction: bool = True
+    model_number: str = "MX2000"
+    services: list[str] = field(default_factory=lambda: [f"{BASE}core/Core"])
+    primary_serial: str = PRIMARY_SERIAL
+    # None answers the optional MR-series reads with an unknown-action result.
+    ports: dict[str, Any] | None = None
+    guest_enabled: bool | None = None
+    upnp_enabled: bool | None = None
+    report_load: bool = True
     _server: TestServer | None = None
 
     def __post_init__(self) -> None:
@@ -168,11 +178,11 @@ class Emulator:
             "result": "OK",
             "output": {
                 "manufacturer": "Linksys",
-                "modelNumber": "MX2000",
-                "serialNumber": PRIMARY_SERIAL,
+                "modelNumber": self.model_number,
+                "serialNumber": self.primary_serial,
                 "firmwareVersion": "1.1.7.210469",
                 "hardwareVersion": "1",
-                "services": [f"{BASE}core/Core"],
+                "services": list(self.services),
             },
         }
 
@@ -207,14 +217,25 @@ class Emulator:
         return {"result": "OK", "output": {"firmwareUpdateStatus": self.firmware}}
 
     def _a_diagnostics_GetSystemStats(self) -> dict[str, Any]:
-        return {
-            "result": "OK",
-            "output": {
-                "CPULoad": "12.5",
-                "MemoryLoad": "40",
-                "uptimeSeconds": self.uptime_seconds,
-            },
-        }
+        output: dict[str, Any] = {"uptimeSeconds": self.uptime_seconds}
+        if self.report_load:
+            output |= {"CPULoad": "12.5", "MemoryLoad": "40"}
+        return {"result": "OK", "output": output}
+
+    def _a_router_GetEthernetPortConnections(self) -> dict[str, Any]:
+        if self.ports is None:
+            return {"result": "_ErrorUnknownAction"}
+        return {"result": "OK", "output": self.ports}
+
+    def _a_guestnetwork_GetGuestRadioSettings(self) -> dict[str, Any]:
+        if self.guest_enabled is None:
+            return {"result": "_ErrorUnknownAction"}
+        return {"result": "OK", "output": {"isGuestNetworkEnabled": self.guest_enabled}}
+
+    def _a_routerupnp_GetUPnPSettings(self) -> dict[str, Any]:
+        if self.upnp_enabled is None:
+            return {"result": "_ErrorUnknownAction"}
+        return {"result": "OK", "output": {"isUPnPEnabled": self.upnp_enabled}}
 
     def _a_core_Reboot(self) -> dict[str, Any]:
         self.reboots.append({"action": "core/Reboot"})
@@ -332,6 +353,65 @@ class Emulator:
             request.transport.close()
             return web.Response()
         return web.json_response(self._action(action, authed))
+
+
+MR_SERVICES = [
+    f"{BASE}core/Core6",
+    f"{BASE}router/Router10",
+    f"{BASE}guestnetwork/GuestNetwork5",
+    f"{BASE}routerupnp/RouterUPnP2",
+]
+
+
+def mr_router_device() -> dict[str, Any]:
+    """Return the GetDevices entry of an MR7350 (shape from a live capture)."""
+    return {
+        "deviceID": MR_DEVICE_ID,
+        "friendlyName": "Dining Router",
+        "isAuthority": True,
+        "knownMACAddresses": ["00:11:22:33:55:01"],
+        "connections": [{"ipAddress": "192.0.2.1", "macAddress": "00:11:22:33:55:01"}],
+        "model": {
+            "deviceType": "Infrastructure",
+            "modelNumber": "MR73",
+            "hardwareVersion": "1",
+            "description": "Linksys Dual-Band Mesh WiFi 6 Router",
+        },
+        "properties": [{"name": "userDeviceName", "value": "Dining Router"}],
+        "unit": {"serialNumber": MR_SERIAL, "firmwareVersion": "1.1.7.216943"},
+    }
+
+
+def mr7350(*, bridge: bool = True) -> Emulator:
+    """Return an emulated MR7350: one node, four LAN ports, uptime-only stats."""
+    emu = Emulator(
+        devices=[mr_router_device(), client_device(1, "", connected=False)],
+        wan_type="Bridge" if bridge else "DHCP",
+        model_number="MR73",
+        services=list(MR_SERVICES),
+        primary_serial=MR_SERIAL,
+        ports={
+            "wanPortConnection": "1Gbps",
+            "lanPortConnections": ["None", "None", "None", "100Mbps"],
+        },
+        guest_enabled=False,
+        upnp_enabled=True,
+        report_load=False,
+        firmware=[
+            {
+                "deviceUUID": MR_DEVICE_ID,
+                "lastSuccessfulCheckTime": "2026-12-06T18:00:04Z",
+            }
+        ],
+    )
+    emu.backhaul = []
+    emu.wireless = [
+        {
+            "deviceID": MR_DEVICE_ID,
+            "connections": [{"macAddress": "AA:BB:CC:00:00:01"}],
+        }
+    ]
+    return emu
 
 
 def three_node_mesh(*, with_clients: int = 3) -> list[dict[str, Any]]:

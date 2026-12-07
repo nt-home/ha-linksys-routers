@@ -1,8 +1,8 @@
 # HA Linksys Routers
 
-![Language](https://img.shields.io/badge/language-Python-blue) ![Version](https://img.shields.io/badge/version-2.0.2-informational) ![License](https://img.shields.io/badge/license-MIT-green) ![Build](https://img.shields.io/github/actions/workflow/status/nt-home/ha-linksys-routers/ci.yml)
+![Language](https://img.shields.io/badge/language-Python-blue) ![Version](https://img.shields.io/badge/version-3.0.0-informational) ![License](https://img.shields.io/badge/license-MIT-green) ![Build](https://img.shields.io/github/actions/workflow/status/nt-home/ha-linksys-routers/ci.yml)
 
-Local control of Linksys routers, starting with the Velop MX-series mesh (built for the MX2000 / Atlas 6, compatible with other MX models; other Linksys families such as the MR-series are planned) over the JNAP HTTP API. No cloud. Not affiliated with Linksys.
+Local control of Linksys routers over the JNAP HTTP API: the Velop MX-series mesh (built for the MX2000 / Atlas 6, compatible with other MX models) and, from 3.0.0, the MAX-STREAM MR-series (verified on the MR7350 AX1800). No cloud. Not affiliated with Linksys.
 
 ## Table of Contents
 
@@ -47,11 +47,16 @@ Local control of Linksys routers, starting with the Velop MX-series mesh (built 
 - The firmware entity uses the standard icon, like the other entities.
 - Entity names set their order on the device page, which sorts by name: **Firmware** and **Firmware version** first, then operating information (**Internet**, **Mesh ...**), then addresses and results (**Network ...**, **Speed check ...**, where **Speed check bandwidth download** and **Speed check bandwidth upload** sit side by side), and controls last (**Check speed**, **Find channels**, **Reboot**).
 - Two refresh tiers: fast (default 60 s: WAN, nodes, backhaul, clients) and slow (default 30 min: firmware, statistics), with back-off while the router is unreachable.
+- **MAX-STREAM MR-series support** (3.0.0, verified read-only on an MR7350, model number `MR73`): the hub is recognised as `max_stream_mr` from `GetDeviceInfo` and its device shows the model as **MR7350 MAX-STREAM AX1800**. A single router with no child nodes works like a one-node mesh, in router or bridge mode; an MR-series parent with child nodes uses the same node handling as the MX-series. Entity unique IDs and stored data keep their format, so no migration is needed.
+- **WAN port link** and **LAN port 1 to N link** diagnostic sensors (enum: `no_link`, `10mbps`, `100mbps`, `1gbps`, `2.5gbps`, `5gbps`, `10gbps`, `other`) from `router/GetEthernetPortConnections`, refreshed on the fast interval. The number of LAN ports comes from the router's answer (four on the MR7350).
+- **Guest Wi-Fi** and **UPnP** read-only diagnostic binary sensors (`guestnetwork/GetGuestRadioSettings`, `routerupnp/GetUPnPSettings`), refreshed on the slow interval. No setting is changed.
+- The MR7350 reports uptime only, so it has **Online since** but no CPU or memory load sensor. It has no LED night-mode or scheduled-reboot action, and its USB 3.0 storage (parent mode only) is not exposed yet because its JNAP actions are unconfirmed.
+- The port, guest and UPnP reads are sent only when the router advertises the matching service in `GetDeviceInfo`; an action the router rejects as unknown is not tried again.
 
 | Platform         | Entities                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sensor`         | Availability (every node), Internet status, WAN IP address (disabled), mesh operating mode, firmware version, mesh nodes, network clients (router mode); per node: network clients (Wi-Fi only in bridge mode), IPv4 and IPv6 address, mesh backhaul type/speed, signal (disabled), mesh parent node; mesh CPU and memory load (disabled); hub diagnostics: online since, speed check bandwidth download, bandwidth upload, ping, last run and result (disabled) |
-| `binary_sensor`  | Internet (hub), connectivity (each child node); hub diagnostics: mesh channel scan running, speed check running                                                                                                                                                                                                                                                                                                                                                  |
+| `sensor`         | Availability (every node), Internet status, WAN IP address (disabled), mesh operating mode, firmware version, mesh nodes, network clients (router mode); per node: network clients (Wi-Fi only in bridge mode), IPv4 and IPv6 address, mesh backhaul type/speed, signal (disabled), mesh parent node; mesh CPU and memory load (disabled); hub diagnostics: online since, speed check bandwidth download, bandwidth upload, ping, last run and result (disabled); hub diagnostics from MR-series and other routers that advertise them: WAN port link, LAN port link (one per port) |
+| `binary_sensor`  | Internet (hub), connectivity (each child node); hub diagnostics: mesh channel scan running, speed check running; hub diagnostics when reported: guest Wi-Fi, UPnP |
 | `button`         | Reboot (hub and each child node); Find channels and Check speed (hub)                                                                                                                                                                                                                                                                                                                                                                                            |
 | `update`         | Firmware status per node (read-only)                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `event`          | Hub events (including channel scan and speed check); per node client activity when client events are enabled (see API Reference)                                                                                                                                                                                                                                                                                                                                 |
@@ -61,6 +66,7 @@ Local control of Linksys routers, starting with the Velop MX-series mesh (built 
 
 - Python >=3.14
 - Home Assistant 2026.11 or later
+- A Linksys router that answers JNAP as the primary node: Velop MX-series (for example MX2000) or MAX-STREAM MR-series (for example MR7350)
 - pip (test and development tools only)
 
 ## Installation
@@ -79,6 +85,7 @@ pip install -r requirements_test.txt
 
 Add the integration from **Settings → Devices & services**. Configuration files: `custom_components/ha_linksys_routers/manifest.json`, `custom_components/ha_linksys_routers/translations/en.json`.
 
+- On an MR-series router the integration adapts to what the router reports: the CPU and memory load sensors, the port sensors and the guest Wi-Fi and UPnP sensors are created only when the router answers the matching JNAP actions. Port sensors are created at setup, so reload the integration after a firmware update that adds them.
 - The channel scan and speed check entities appear only when the router firmware answers the matching JNAP actions (`nodes/setup/GetSelectedChannels`, `healthcheck/GetHealthCheckStatus`). Otherwise they are not created.
 - Speed check values are shown in Mbps (the router reports kbit/s), as diagnostic entities of the hub device. The **Speed check result** sensor (the router's exit code) is disabled by default. Diagnostics downloads include the last result without identifying data.
 - **Could not resolve the router's host name** means Home Assistant's own DNS failed, not the router. If you enter a host name (for example a reverse-proxy address), Home Assistant must be able to resolve it; check **Settings → System → Network → DNS servers** or enter the router's IP address instead.
