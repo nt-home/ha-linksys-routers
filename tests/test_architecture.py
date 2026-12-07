@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).parent.parent / "custom_components" / "ha_linksys_velop"
-PACKAGE = "custom_components.ha_linksys_velop"
+ROOT = Path(__file__).parent.parent / "custom_components" / "ha_linksys_routers"
+PACKAGE = "custom_components.ha_linksys_routers"
 
 
 def _imports(path: Path) -> set[str]:

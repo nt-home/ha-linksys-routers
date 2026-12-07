@@ -12,7 +12,7 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
-from custom_components.ha_linksys_velop.domain.errors import (
+from custom_components.ha_linksys_routers.domain.errors import (
     AccountLockedError,
     CannotConnectError,
     ConnectionTimeoutError,
@@ -24,8 +24,8 @@ from custom_components.ha_linksys_velop.domain.errors import (
     UnknownActionError,
     UnsupportedDeviceError,
 )
-from custom_components.ha_linksys_velop.infrastructure import transport as tr
-from custom_components.ha_linksys_velop.infrastructure.transport import (
+from custom_components.ha_linksys_routers.infrastructure import transport as tr
+from custom_components.ha_linksys_routers.infrastructure.transport import (
     ACTION_TRANSACTION,
     JNAP_BASE,
     JnapAction,

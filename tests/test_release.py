@@ -8,7 +8,7 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-MANIFEST = ROOT / "custom_components" / "ha_linksys_velop" / "manifest.json"
+MANIFEST = ROOT / "custom_components" / "ha_linksys_routers" / "manifest.json"
 
 
 def _manifest_version() -> str:

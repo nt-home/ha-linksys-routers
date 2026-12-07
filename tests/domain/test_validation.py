@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from custom_components.ha_linksys_velop.domain.errors import InvalidHostError
-from custom_components.ha_linksys_velop.domain.validation import (
+from custom_components.ha_linksys_routers.domain.errors import InvalidHostError
+from custom_components.ha_linksys_routers.domain.validation import (
     validate_host,
     validate_port,
 )

@@ -12,9 +12,9 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.ha_linksys_velop.application.reboot import RebootWatch
-from custom_components.ha_linksys_velop.const import DOMAIN
-from custom_components.ha_linksys_velop.domain.errors import CannotConnectError
+from custom_components.ha_linksys_routers.application.reboot import RebootWatch
+from custom_components.ha_linksys_routers.const import DOMAIN
+from custom_components.ha_linksys_routers.domain.errors import CannotConnectError
 from tests.emulator.server import PRIMARY_SERIAL, Emulator
 from tests.test_platforms import _refresh, _setup
 
@@ -186,7 +186,7 @@ async def test_reboot_wait_grace_without_offline(
     """A node never seen offline counts once the grace period has passed."""
     coordinator = await _setup(hass, mock_entry)
     with patch(
-        "custom_components.ha_linksys_velop.coordinator.REBOOT_OFFLINE_GRACE_SECONDS",
+        "custom_components.ha_linksys_routers.coordinator.REBOOT_OFFLINE_GRACE_SECONDS",
         0,
     ):
         task = hass.async_create_background_task(

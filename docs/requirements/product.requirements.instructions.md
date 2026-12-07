@@ -1,12 +1,12 @@
-# Product Requirements — ha-linksys-velop
+# Product Requirements — ha-linksys-routers
 
 | Field               | Value                                                                                        |
 | ------------------- | -------------------------------------------------------------------------------------------- |
 | Document version    | 1.0.0-draft                                                                                  |
 | Date                | 2026-11-25                                                                                   |
-| Owner               | Repository maintainer of ha-linksys-velop                                                    |
+| Owner               | Repository maintainer of ha-linksys-routers                                                    |
 | Status              | Draft; deviations DEV-01 to DEV-08 accepted by the owner on 2026-11-25                       |
-| Product             | ha-linksys-velop (Home Assistant custom integration for Linksys Velop MX-series)             |
+| Product             | ha-linksys-routers (Home Assistant custom integration for Linksys Velop MX-series)             |
 | Target platform     | Home Assistant Core 2026.11.0 and newer (live reference instance: 2026.11.3, Python 3.14.10) |
 | Evidence convention | IDs such as HA-8, LK-3, ST-14 and WS-1 are listed in Appendix B and Appendix C               |
 
@@ -14,13 +14,13 @@ This document is not legal advice. Regulatory statements are plain-language read
 
 ## Executive Summary
 
-ha-linksys-velop is a secure, simple and lightweight Python custom integration that lets Home Assistant manage a Linksys Velop MX2000 (Atlas 6) mesh Wi-Fi system and other MX-series systems. It talks to the primary node over the local JNAP HTTP API, so no cloud account, no vendor service and no telemetry are involved. The integration is installed from the Home Assistant Marketplace, which replaced the standalone HACS installer in release 2026.11 [HA-1, HA-7].
+ha-linksys-routers is a secure, simple and lightweight Python custom integration that lets Home Assistant manage a Linksys Velop MX2000 (Atlas 6) mesh Wi-Fi system and other MX-series systems. It talks to the primary node over the local JNAP HTTP API, so no cloud account, no vendor service and no telemetry are involved. The integration is installed from the Home Assistant Marketplace, which replaced the standalone HACS installer in release 2026.11 [HA-1, HA-7].
 
 The target market is Home Assistant owners who run a Velop mesh and want presence, health, maintenance and automation data inside their own smart home. They currently rely on one mature community integration and a small sample integration that cannot complete setup against a real router: it posts a wrongly shaped transaction body, validates only with an unauthenticated call so a wrong password goes unnoticed, and supports only plain HTTP [WS-5, LK-3, LK-4]. This product keeps the proven feature set and fixes those faults.
 
 The product aligns with the maintainer's goal of a listed, maintainable and security-conscious open-source integration that passes the Marketplace checks (hassfest and the HACS action) and follows the Home Assistant quality scale. The user's requirements add a guided setup that lists the mesh nodes with a per-node area selector, SSL support without certificate validation, add, remove and reconfigure of hubs, router and bridge mode support, a configurable refresh interval and automation events.
 
-This document supports three decisions: approve the scope of twelve Epics, accept the recorded deviations from the workspace security and technical instructions (DEV-01 to DEV-08), and confirm the integration domain, which the owner set to `ha_linksys_velop` on 2026-11-25.
+This document supports three decisions: approve the scope of twelve Epics, accept the recorded deviations from the workspace security and technical instructions (DEV-01 to DEV-08), and confirm the integration domain, which the owner set to `ha_linksys_routers` on 2026-11-25.
 
 ### Product Vision
 
@@ -42,9 +42,9 @@ The product is open-source and has no revenue goal. The strategic objectives bel
 
 ### Product Value Proposition
 
-For Home Assistant owners with a Velop mesh, ha-linksys-velop is the local, guided and self-contained way to see and control the mesh: it validates the real admin password during setup, places every mesh node in an area during setup, supports HTTPS with the router's self-signed certificate, works in router and bridge mode, and raises events that automations can act on.
+For Home Assistant owners with a Velop mesh, ha-linksys-routers is the local, guided and self-contained way to see and control the mesh: it validates the real admin password during setup, places every mesh node in an area during setup, supports HTTPS with the router's self-signed certificate, works in router and bridge mode, and raises events that automations can act on.
 
-| Capability                                      | ha-linksys-velop (this product) | uvjim linksys_velop                                      | Conexo-Casa sample        | Core linksys_smart |
+| Capability                                      | ha-linksys-routers (this product) | uvjim linksys_velop                                      | Conexo-Casa sample        | Core linksys_smart |
 | ----------------------------------------------- | ------------------------------- | -------------------------------------------------------- | ------------------------- | ------------------ |
 | Local JNAP, no cloud                            | Yes                             | Yes                                                      | Yes                       | Yes (legacy API)   |
 | Real password validation at setup               | Yes (authenticated call)        | Router password required; validation method not verified | No (unauthenticated call) | No                 |
@@ -233,9 +233,9 @@ journey
 
 ## Product Architecture
 
-The product is a single Home Assistant custom integration, `custom_components/ha_linksys_velop/`, built in four layers (Presentation, Application, Domain, Infrastructure) with dependencies pointing inward only, as required by the workspace layer architecture and coding instructions [WS-3, WS-4]. Presentation holds the entities and the thin config flow; Application holds the setup entry point, coordinator, use cases and mapper; Domain holds pure models, rules and port protocols and imports nothing from Home Assistant; Infrastructure holds the JNAP HTTP client and TLS handling behind a domain-owned port. The JNAP client lives inside the repository instead of an external package (DEV-08), and only the entry handler wires the adapter into the application.
+The product is a single Home Assistant custom integration, `custom_components/ha_linksys_routers/`, built in four layers (Presentation, Application, Domain, Infrastructure) with dependencies pointing inward only, as required by the workspace layer architecture and coding instructions [WS-3, WS-4]. Presentation holds the entities and the thin config flow; Application holds the setup entry point, coordinator, use cases and mapper; Domain holds pure models, rules and port protocols and imports nothing from Home Assistant; Infrastructure holds the JNAP HTTP client and TLS handling behind a domain-owned port. The JNAP client lives inside the repository instead of an external package (DEV-08), and only the entry handler wires the adapter into the application.
 
-| Layer          | Contents                                                                                   | Location inside `custom_components/ha_linksys_velop/`                                                                                                                                                              |
+| Layer          | Contents                                                                                   | Location inside `custom_components/ha_linksys_routers/`                                                                                                                                                              |
 | -------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Presentation   | Entities, config flow forms, strings, icons, diagnostics view                              | `sensor.py`, `binary_sensor.py`, `button.py`, `update.py`, `event.py`, `device_tracker.py`, `switch.py`, `config_flow.py`, `diagnostics.py`, `strings.json`, `translations/en.json`, `icons.json`, `services.yaml` |
 | Application    | Entry setup and unload (composition root), coordinator, use cases, mapper, event detection | `__init__.py`, `coordinator.py`, `application/`                                                                                                                                                                    |
@@ -404,7 +404,7 @@ Epic E-07. Users reboot nodes, see and optionally install firmware updates, and 
 
 - REQ-MON-08 (Must): A reboot button exists for the hub and for each child node. A dropped connection during a reboot counts as success; other errors raise a translated `HomeAssistantError`. A second press within 60 seconds is ignored with a translated message.
 - REQ-MON-09 (Must): An update entity per node shows installed and latest version (installed from `GetDeviceInfo`, latest from the authenticated firmware status call) with the `has_update` property [HA-32]. Installation support is off by default and is enabled only by the options flow permission in REQ-ONB-16.
-- REQ-MON-10 (Should): Home Assistant actions `ha_linksys_velop.reboot_node` (device target) and `ha_linksys_velop.refresh_now` exist with `services.yaml`, translated exceptions and documented examples; both are raised through the same use cases as the buttons.
+- REQ-MON-10 (Should): Home Assistant actions `ha_linksys_routers.reboot_node` (device target) and `ha_linksys_routers.refresh_now` exist with `services.yaml`, translated exceptions and documented examples; both are raised through the same use cases as the buttons.
 - REQ-MON-11 (Could): Guest Wi-Fi switch and LED night mode switch appear only when the capability list advertises them (version 1.1.0).
 
 ###### Business Outcome Hypothesis
@@ -437,7 +437,7 @@ This theme exposes what happens on the network as events that automations can tr
 Epic E-09. An event entity and a bus event announce network state changes so automations such as an automatic router restart can use them. Users served: Personas A and B. Dependencies: E-04, E-05, E-06. Out of scope: new device triggers, which the project does not add.
 
 - REQ-EVT-01 (Must): The hub has an event entity with event types `wan_connected`, `wan_disconnected`, `node_online`, `node_offline`, `node_added`, `node_removed`, `firmware_update_available`, `mode_changed` and `authentication_failed`; node-related events carry the node name and serial number as attributes [HA-41].
-- REQ-EVT-02 (Must): Each event is also fired on the bus as `ha_linksys_velop_event` with `device_id`, `type` and a minimal details object, following the `<domain>_event` convention [HA-42].
+- REQ-EVT-02 (Must): Each event is also fired on the bus as `ha_linksys_routers_event` with `device_id`, `type` and a minimal details object, following the `<domain>_event` convention [HA-42].
 - REQ-EVT-03 (Must): A state change must be seen in 2 consecutive refreshes (configurable) before it fires, so a one-poll glitch does not trigger a reboot automation.
 - REQ-EVT-04 (Must): Events fire only on transitions after startup and never replay the current state when the integration loads.
 - REQ-EVT-05 (Should): Client joined and client left events exist but are off by default, because they carry client identifiers (REQ-SEC-10).
@@ -503,7 +503,7 @@ Epic E-12. The product ships with an emulated JNAP router and a layered test sui
 - REQ-QLT-05 (Must): Workflows use least-privilege `permissions`, pinned action hashes, a concurrency group and a weekly scheduled run on `main`.
 - REQ-QLT-06 (Must): A tested end-to-end run on a real Home Assistant 2026.11 instance confirms setup, no errors in the system log and no deprecation warnings; when such an instance is attached, the check is done through the Home Assistant MCP server (configuration entries, system log and logs) [MC-1].
 - REQ-QLT-07 (Must): Versions follow Semantic Versioning, the `manifest.json` version equals the release tag, commits follow Conventional Commits and the changelog follows Keep a Changelog [ST-32, HA-8].
-- REQ-QLT-08 (Must): The repository meets every Marketplace listing rule: public GitHub repository with description, topics and a README with images, `hacs.json` at the root, `custom_components/ha_linksys_velop/`, `brand/icon.png`, `translations/en.json`, `issue_tracker`, a GitHub release, and both the hassfest and HACS action passing [HA-8, HA-10, HA-11, HA-13].
+- REQ-QLT-08 (Must): The repository meets every Marketplace listing rule: public GitHub repository with description, topics and a README with images, `hacs.json` at the root, `custom_components/ha_linksys_routers/`, `brand/icon.png`, `translations/en.json`, `issue_tracker`, a GitHub release, and both the hassfest and HACS action passing [HA-8, HA-10, HA-11, HA-13].
 - REQ-QLT-09 (Must): `quality_scale.yaml` marks every rule done, todo or exempt with a reason, and the Bronze and Silver rules are all done by version 1.0.0 [HA-16].
 
 ###### Business Outcome Hypothesis
@@ -540,7 +540,7 @@ The diagram maps each persona to the Area Paths it relies on; every Area Path na
 
 ```mermaid
 flowchart LR
-    n1["Product: ha-linksys-velop"] -- Area Path --> l1["Hub Onboarding & Lifecycle"] & l2["Mesh Data Access & Topology"] & l3["Monitoring & Control"] & l4["Automation Events"] & l5["Security & Privacy"] & l6["Quality & Delivery"]
+    n1["Product: ha-linksys-routers"] -- Area Path --> l1["Hub Onboarding & Lifecycle"] & l2["Mesh Data Access & Topology"] & l3["Monitoring & Control"] & l4["Automation Events"] & l5["Security & Privacy"] & l6["Quality & Delivery"]
     l1 -- Epic --> e1["Guided Hub Setup and Validation"]
     l1 -- Epic --> e2["Node Picker and Area Assignment"]
     l1 -- Epic --> e3["Hub Lifecycle Management"]
@@ -757,10 +757,10 @@ Deviation register. The security instructions state that they take precedence ov
 | DEV-04 | Mutual authentication and TLS 1.3 only                                                                        | Not achievable; the router presents a certificate and expects no client certificate; its TLS version is not documented | Device limit                                                                                                                                                                            | Admin credential acts as client authentication; negotiate the highest version the router supports (A-11)                                                                                      |
 | DEV-05 | SR-023 tamper-proof audit logs with defined retention; the persisted audit event store in TR                  | Standard Home Assistant logging only                                                                                   | Home Assistant offers no per-integration audit store                                                                                                                                    | Event entity and logbook record security-relevant transitions; no retention control                                                                                                           |
 | DEV-06 | SR-026 and the independent annual assessment and penetration test                                             | Self-assessment plus automated scanning                                                                                | Volunteer project without budget                                                                                                                                                        | CI scans, fuzz corpus, quality gates; the owner may commission a review later                                                                                                                 |
-| DEV-07 | Sample domain `linksys_velop`                                                                                 | Domain `ha_linksys_velop`                                                                                              | The incumbent integration uses `linksys_velop`; two custom components with one domain cannot coexist                                                                                    | Domain chosen by the owner on 2026-11-25 (A-09)                                                                                                                                               |
+| DEV-07 | Sample domain `linksys_velop`                                                                                 | Domain `ha_linksys_routers`                                                                                              | The incumbent integration uses `linksys_velop`; two custom components with one domain cannot coexist                                                                                    | Domain chosen by the owner on 2026-11-25 (A-09)                                                                                                                                               |
 | DEV-08 | Layer rule and TR DR-004 on an external device library                                                        | JNAP client inside the repository (`infrastructure/`)                                                                  | No PyPI publishing burden for one maintainer; keeps `requirements` empty                                                                                                                | Port protocol keeps the client extractable into a library later                                                                                                                               |
 
-> Assumption A-09: The integration domain is `ha_linksys_velop`, chosen by the owner on 2026-11-25; it cannot change after the first release without migrating every installed entry.
+> Assumption A-09: The integration domain is `ha_linksys_routers`, chosen by the owner on 2026-11-25; it cannot change after the first release without migrating every installed entry.
 
 > Assumption A-11: The router negotiates TLS 1.2 or higher through Home Assistant's no-verify client context; the exact versions and ciphers of MX-series firmware are not documented and must be measured.
 
@@ -779,7 +779,7 @@ Deviation register. The security instructions state that they take precedence ov
 - Diagnostics: downloadable redacted diagnostics for the entry and each node (REQ-SEC-09).
 - Documentation: README with images, installation, configuration parameters, data update behaviour, supported devices, supported functions, use cases, examples, known limitations, troubleshooting and removal; these match the quality scale documentation rules [HA-16].
 - Code: layered packages, strict typing, ruff, pylint and mypy gates, Google-style docstrings, 95 percent coverage [WS-3, WS-4].
-- API stability: event types, the `ha_linksys_velop_event` payload and action names follow Semantic Versioning; a change to them is a major version.
+- API stability: event types, the `ha_linksys_routers_event` payload and action names follow Semantic Versioning; a change to them is a major version.
 - Release cadence: patch release within 14 days of a confirmed defect (critical within 7); a compatibility release within 14 days of a Home Assistant release that breaks the integration.
 
 ### Scalability & Extensibility
@@ -1022,7 +1022,7 @@ Open assumptions and questions for the owner:
 | A-06 | A 2 MiB response cap is adequate for 250 clients                                                                                                                                                                                        | 0.1.0                                         |
 | A-07 | Transaction elements use `action` and `request` keys; HTTPS on port 443 exists on MX-series firmware                                                                                                                                    | 0.1.0                                         |
 | A-08 | The product licence is MIT                                                                                                                                                                                                              | 0.1.0                                         |
-| A-09 | The domain is `ha_linksys_velop` (chosen by the owner on 2026-11-25)                                                                                                                                                                    | 0.1.0 (cannot change later without migration) |
+| A-09 | The domain is `ha_linksys_routers` (chosen by the owner on 2026-11-25)                                                                                                                                                                    | 0.1.0 (cannot change later without migration) |
 | A-10 | Design size of 12 nodes, 250 clients and 5 hubs                                                                                                                                                                                         | 0.4.0                                         |
 | A-11 | The router negotiates TLS 1.2 or higher                                                                                                                                                                                                 | 0.2.0                                         |
 | A-12 | WSJF numbers are relative estimates                                                                                                                                                                                                     | Planning                                      |

@@ -18,13 +18,13 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import issue_registry as ir
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.ha_linksys_velop.application import credentials
-from custom_components.ha_linksys_velop.application.credentials import (
+from custom_components.ha_linksys_routers.application import credentials
+from custom_components.ha_linksys_routers.application.credentials import (
     async_decrypt_connection,
     async_encrypt_connection,
     async_rotate_key,
 )
-from custom_components.ha_linksys_velop.const import (
+from custom_components.ha_linksys_routers.const import (
     CONF_PIN_CERTIFICATE,
     CONF_PINNED_FINGERPRINT,
     CONF_USE_SSL,
@@ -33,22 +33,24 @@ from custom_components.ha_linksys_velop.const import (
     ISSUE_CERT_VERIFICATION_DISABLED,
     ISSUE_CERTIFICATE_CHANGED,
 )
-from custom_components.ha_linksys_velop.diagnostics import TO_REDACT
-from custom_components.ha_linksys_velop.domain.errors import (
+from custom_components.ha_linksys_routers.diagnostics import TO_REDACT
+from custom_components.ha_linksys_routers.domain.errors import (
     CannotConnectError,
     CertificateMismatchError,
     ConnectionTimeoutError,
     HostNotFoundError,
     SecretUnavailableError,
 )
-from custom_components.ha_linksys_velop.domain.models import ConnectionSettings
-from custom_components.ha_linksys_velop.infrastructure import tls
-from custom_components.ha_linksys_velop.infrastructure.transport import JnapTransport
+from custom_components.ha_linksys_routers.domain.models import ConnectionSettings
+from custom_components.ha_linksys_routers.infrastructure import tls
+from custom_components.ha_linksys_routers.infrastructure.transport import JnapTransport
 from tests.emulator.server import PASSWORD, PRIMARY_SERIAL, Emulator
+
+pytestmark = pytest.mark.security
 
 WRONG_PIN = "0" * 64
 ACTION = "http://linksys.com/jnap/core/GetDeviceInfo"
-AUDIT = "custom_components.ha_linksys_velop.audit"
+AUDIT = "custom_components.ha_linksys_routers.audit"
 
 
 @pytest.fixture
@@ -304,7 +306,7 @@ async def test_setup_uses_the_pin_for_the_probe(
 ) -> None:
     """A certificate that changes between the fetch and the probe is refused."""
     with patch(
-        "custom_components.ha_linksys_velop.config_flow.async_pin_certificate",
+        "custom_components.ha_linksys_routers.config_flow.async_pin_certificate",
         AsyncMock(return_value=WRONG_PIN),
     ):
         result = await _user(hass, tls_emulator)
@@ -318,7 +320,7 @@ async def test_verification_replaces_the_pin(
     hass: HomeAssistant, emulator: Emulator
 ) -> None:
     with patch(
-        "custom_components.ha_linksys_velop.config_flow.async_pin_certificate",
+        "custom_components.ha_linksys_routers.config_flow.async_pin_certificate",
         AsyncMock(),
     ) as pin:
         result = await _user(
@@ -350,7 +352,7 @@ async def test_reauth_with_the_pinned_certificate_succeeds(
     entry = await _entry(hass, tls_emulator, fingerprint=pin)
     form = await entry.start_reauth_flow(hass)
     with patch(
-        "custom_components.ha_linksys_velop.async_setup_entry", return_value=True
+        "custom_components.ha_linksys_routers.async_setup_entry", return_value=True
     ):
         result = await hass.config_entries.flow.async_configure(
             form["flow_id"], {CONF_PASSWORD: PASSWORD}
@@ -386,7 +388,7 @@ async def test_reconfigure_pins_the_certificate_now_presented(
     form = await entry.start_reconfigure_flow(hass)
     assert form["step_id"] == "reconfigure"
     with patch(
-        "custom_components.ha_linksys_velop.async_setup_entry", return_value=True
+        "custom_components.ha_linksys_routers.async_setup_entry", return_value=True
     ):
         result = await hass.config_entries.flow.async_configure(
             form["flow_id"],
@@ -413,7 +415,7 @@ async def test_reconfigure_can_turn_pinning_off(
     entry = await _entry(hass, tls_emulator, fingerprint=pin)
     form = await entry.start_reconfigure_flow(hass)
     with patch(
-        "custom_components.ha_linksys_velop.async_setup_entry", return_value=True
+        "custom_components.ha_linksys_routers.async_setup_entry", return_value=True
     ):
         await hass.config_entries.flow.async_configure(
             form["flow_id"],
@@ -471,7 +473,7 @@ async def test_runtime_mismatch_raises_the_issue_and_recovery_clears_it(
     coordinator = entry.runtime_data
     issue = f"{ISSUE_CERTIFICATE_CHANGED}_{entry.entry_id}"
     with patch(
-        "custom_components.ha_linksys_velop.infrastructure.velop_client."
+        "custom_components.ha_linksys_routers.infrastructure.velop_client."
         "VelopClient.async_fetch_fast",
         AsyncMock(side_effect=CertificateMismatchError("changed")),
     ):

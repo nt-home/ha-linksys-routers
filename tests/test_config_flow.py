@@ -18,14 +18,14 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.ha_linksys_velop import config_flow
-from custom_components.ha_linksys_velop.application.credentials import (
+from custom_components.ha_linksys_routers import config_flow
+from custom_components.ha_linksys_routers.application.credentials import (
     async_decrypt_connection,
     async_decrypt_password,
     async_encrypt_connection,
     async_encrypt_password,
 )
-from custom_components.ha_linksys_velop.const import (
+from custom_components.ha_linksys_routers.const import (
     CONF_PINNED_FINGERPRINT,
     CONF_USE_SSL,
     DOMAIN,
@@ -38,13 +38,13 @@ from custom_components.ha_linksys_velop.const import (
     OPT_TRACK_ALL,
     OPT_TRACKED_CLIENTS,
 )
-from custom_components.ha_linksys_velop.domain.errors import (
+from custom_components.ha_linksys_routers.domain.errors import (
     HostNotFoundError,
     InvalidHostError,
     VelopError,
 )
-from custom_components.ha_linksys_velop.domain.models import ConnectionSettings
-from custom_components.ha_linksys_velop.domain.validation import validate_host
+from custom_components.ha_linksys_routers.domain.models import ConnectionSettings
+from custom_components.ha_linksys_routers.domain.validation import validate_host
 from tests.emulator.server import (
     PASSWORD,
     PRIMARY_SERIAL,
@@ -162,7 +162,7 @@ async def test_user_flow_empty_port_defaults(
     user_input = _user_input(emulator)
     del user_input[CONF_PORT]
     with patch(
-        "custom_components.ha_linksys_velop.config_flow.validate_port",
+        "custom_components.ha_linksys_routers.config_flow.validate_port",
         side_effect=config_flow.validate_port,
     ) as spy:
         result = await hass.config_entries.flow.async_configure(
@@ -179,7 +179,7 @@ async def test_probe_blank_string_port(hass: HomeAssistant, emulator: Emulator) 
     flow.hass = hass
     with (
         patch(
-            "custom_components.ha_linksys_velop.config_flow.validate_port",
+            "custom_components.ha_linksys_routers.config_flow.validate_port",
             side_effect=config_flow.validate_port,
         ) as spy,
         pytest.raises(VelopError),
@@ -196,7 +196,7 @@ async def test_user_flow_default_port_ssl(
     user_input = _user_input(emulator, **{CONF_USE_SSL: True})
     del user_input[CONF_PORT]
     with patch(
-        "custom_components.ha_linksys_velop.config_flow.validate_port",
+        "custom_components.ha_linksys_routers.config_flow.validate_port",
         side_effect=config_flow.validate_port,
     ) as spy:
         await hass.config_entries.flow.async_configure(form["flow_id"], user_input)
@@ -270,7 +270,7 @@ async def test_user_flow_unresolvable_host(
 ) -> None:
     """A host name that fails DNS gives cannot_resolve."""
     with patch(
-        "custom_components.ha_linksys_velop.infrastructure.velop_client."
+        "custom_components.ha_linksys_routers.infrastructure.velop_client."
         "VelopClient.async_get_identity",
         side_effect=HostNotFoundError,
     ):
@@ -283,7 +283,7 @@ async def test_user_flow_timeout(hass: HomeAssistant, emulator: Emulator) -> Non
     """A slow hub gives timeout."""
     emulator.delay = 1.0
     with patch(
-        "custom_components.ha_linksys_velop.infrastructure.transport.TOTAL_TIMEOUT",
+        "custom_components.ha_linksys_routers.infrastructure.transport.TOTAL_TIMEOUT",
         0.2,
     ):
         result = await _submit_user(hass, emulator)
@@ -315,7 +315,7 @@ async def test_user_flow_not_primary_node(
 async def test_user_flow_invalid_host(hass: HomeAssistant, emulator: Emulator) -> None:
     """The real host validation rejects loopback and reports it on the field."""
     with patch(
-        "custom_components.ha_linksys_velop.config_flow.validate_host",
+        "custom_components.ha_linksys_routers.config_flow.validate_host",
         side_effect=validate_host,
     ):
         result = await _submit_user(hass, emulator)
@@ -342,7 +342,7 @@ async def test_user_flow_duplicate_updates_host(
     )
     hass.config_entries.async_update_entry(mock_entry, data=moved)
     with patch(
-        "custom_components.ha_linksys_velop.async_setup_entry", return_value=True
+        "custom_components.ha_linksys_routers.async_setup_entry", return_value=True
     ):
         result = await _submit_user(hass, emulator)
         await hass.async_block_till_done()
@@ -398,7 +398,7 @@ async def test_reconfigure_happy_path_keeps_password(
     assert form["type"] is FlowResultType.FORM
     assert form["step_id"] == "reconfigure"
     with patch(
-        "custom_components.ha_linksys_velop.async_setup_entry", return_value=True
+        "custom_components.ha_linksys_routers.async_setup_entry", return_value=True
     ):
         result = await hass.config_entries.flow.async_configure(
             form["flow_id"],
@@ -418,7 +418,7 @@ async def test_reconfigure_new_password(
     emulator.password = NEW_PASSWORD
     form = await _start_reconfigure(hass, mock_entry)
     with patch(
-        "custom_components.ha_linksys_velop.async_setup_entry", return_value=True
+        "custom_components.ha_linksys_routers.async_setup_entry", return_value=True
     ):
         result = await hass.config_entries.flow.async_configure(
             form["flow_id"],
@@ -471,7 +471,7 @@ async def test_reconfigure_invalid_host(
     """An invalid host is reported on the host field."""
     form = await _start_reconfigure(hass, mock_entry)
     with patch(
-        "custom_components.ha_linksys_velop.config_flow.validate_host",
+        "custom_components.ha_linksys_routers.config_flow.validate_host",
         side_effect=validate_host,
     ):
         result = await hass.config_entries.flow.async_configure(

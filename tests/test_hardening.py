@@ -13,23 +13,23 @@ from homeassistant.exceptions import Unauthorized
 from homeassistant.helpers import device_registry as dr
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.ha_linksys_velop.application.credentials import STORAGE_KEY
-from custom_components.ha_linksys_velop.const import (
+from custom_components.ha_linksys_routers.application.credentials import STORAGE_KEY
+from custom_components.ha_linksys_routers.const import (
     CONF_PIN_CERTIFICATE,
     CONF_USE_SSL,
     DOMAIN,
 )
-from custom_components.ha_linksys_velop.domain.errors import InvalidHostError
-from custom_components.ha_linksys_velop.domain.validation import (
+from custom_components.ha_linksys_routers.domain.errors import InvalidHostError
+from custom_components.ha_linksys_routers.domain.validation import (
     validate_host,
     validate_node_address,
 )
-from custom_components.ha_linksys_velop.infrastructure.transport import (
+from custom_components.ha_linksys_routers.infrastructure.transport import (
     JnapTransport,
 )
 from tests.emulator.server import PASSWORD, Emulator
 
-pytestmark = pytest.mark.usefixtures("socket_enabled")
+pytestmark = [pytest.mark.security, pytest.mark.usefixtures("socket_enabled")]
 
 
 @pytest.mark.parametrize(
@@ -79,7 +79,7 @@ async def test_deeply_nested_json_is_unsupported_device(
 ) -> None:
     from aiohttp import ClientSession  # noqa: PLC0415
 
-    from custom_components.ha_linksys_velop.domain.errors import (  # noqa: PLC0415
+    from custom_components.ha_linksys_routers.domain.errors import (  # noqa: PLC0415
         UnsupportedDeviceError,
     )
 
@@ -167,7 +167,7 @@ async def test_removing_last_entry_destroys_the_key(
     hass_storage: dict[str, Any],
 ) -> None:
     await _loaded(hass, mock_entry)
-    from custom_components.ha_linksys_velop.application.credentials import (  # noqa: PLC0415
+    from custom_components.ha_linksys_routers.application.credentials import (  # noqa: PLC0415
         async_encrypt_password,
     )
 

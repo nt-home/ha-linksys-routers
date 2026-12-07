@@ -6,7 +6,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from types import MappingProxyType
 
-from custom_components.ha_linksys_velop.application.events import (
+from custom_components.ha_linksys_routers.application.events import (
     ABSENT_LIMIT,
     CLIENT_EVENT_TYPES,
     EVENT_TYPES,
@@ -17,7 +17,7 @@ from custom_components.ha_linksys_velop.application.events import (
     _Debounced,
     stable_online_since,
 )
-from custom_components.ha_linksys_velop.domain.models import (
+from custom_components.ha_linksys_routers.domain.models import (
     Backhaul,
     Client,
     FirmwareStatus,

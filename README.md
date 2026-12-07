@@ -1,6 +1,6 @@
-# Linksys Velop for Home Assistant
+# HA Linksys Routers
 
-![Language](https://img.shields.io/badge/language-Python-blue) ![Version](https://img.shields.io/badge/version-1.6.1-informational) ![License](https://img.shields.io/badge/license-MIT-green) ![Build](https://img.shields.io/github/actions/workflow/status/nt-home/ha-linksys-velop/ci.yml)
+![Language](https://img.shields.io/badge/language-Python-blue) ![Version](https://img.shields.io/badge/version-2.0.0-informational) ![License](https://img.shields.io/badge/license-MIT-green) ![Build](https://img.shields.io/github/actions/workflow/status/nt-home/ha-linksys-routers/ci.yml)
 
 Local control of a Linksys Velop MX-series mesh (built for the MX2000 / Atlas 6, compatible with other MX models) over the JNAP HTTP API. No cloud. Not affiliated with Linksys.
 
@@ -24,7 +24,7 @@ Local control of a Linksys Velop MX-series mesh (built for the MX2000 / Atlas 6,
 - The host, port and admin password are stored encrypted and decrypted only when a connection is built. A failed form never sends it back to the browser, and changing the address, port or SSL setting in **Reconfigure** asks for the password again.
 - **Key rotation**: the encryption key is replaced automatically once a year and on demand with the `rotate_secret_key` action; every stored host, port and password is re-encrypted and the previous key is removed after a day.
 - **Administrator-only changes**: the **Reboot**, **Find channels** and **Check speed** buttons and every action refuse a non-administrator, and the refusal is audited. Automations and scripts, which run without a user, are allowed.
-- **Audit log**: setup, reauthentication, reconfiguration, option changes, failed sign-in, reboot, channel scan, speed check, key rotation and refused access are logged by `custom_components.ha_linksys_velop.audit` with the outcome and the Home Assistant user id, never a password, key or address.
+- **Audit log**: setup, reauthentication, reconfiguration, option changes, failed sign-in, reboot, channel scan, speed check, key rotation and refused access are logged by `custom_components.ha_linksys_routers.audit` with the outcome and the Home Assistant user id, never a password, key or address.
 - **Repairs** warn about a hub reached over plain HTTP or over HTTPS without certificate verification until the connection is changed.
 - One request at a time is sent to the router, and the setup check gives up after 30 seconds, so a slow router is never hit by overlapping logins.
 - All mesh nodes (primary and children) are added; the hub device has the child nodes linked underneath it.
@@ -77,7 +77,7 @@ pip install -r requirements_test.txt
 
 ## Configuration
 
-Add the integration from **Settings → Devices & services**. Configuration files: `custom_components/ha_linksys_velop/manifest.json`, `custom_components/ha_linksys_velop/translations/en.json`.
+Add the integration from **Settings → Devices & services**. Configuration files: `custom_components/ha_linksys_routers/manifest.json`, `custom_components/ha_linksys_routers/translations/en.json`.
 
 - The channel scan and speed check entities appear only when the router firmware answers the matching JNAP actions (`nodes/setup/GetSelectedChannels`, `healthcheck/GetHealthCheckStatus`). Otherwise they are not created.
 - Speed check values are shown in Mbps (the router reports kbit/s), as diagnostic entities of the hub device. The **Speed check result** sensor (the router's exit code) is disabled by default. Diagnostics downloads include the last result without identifying data.
@@ -85,14 +85,14 @@ Add the integration from **Settings → Devices & services**. Configuration file
 - **Could not reach the router: …** ends with the cause, for example `HTTP 502 (text/html) from 192.0.2.10, Server header: haproxy` (a reverse proxy answered, not the router), `the server closed the connection`, `TLS error: …` or the operating-system error for a refused connection. The text appears in the Home Assistant log when the hub is lost, in the setup retry reason and in the add-hub form log. An answer of HTTP 502, 503 or 504, or a connection closed without an answer, is a reachability problem: reads are repeated once at once, so a proxy that closed its idle connection to the router does not make every entity unavailable. Writes such as a reboot are never repeated. A redirect (for example HTTP to HTTPS on the proxy) is not followed; the message names the target scheme and host, so fix the port and **Use SSL** to match.
 - **Use SSL** off sends the admin password unencrypted over your network.
 - With **Verify SSL certificate** off and pinning off, anyone who can impersonate the router can capture the password.
-- The host, port and password are encrypted in the config entry; the keys are a separate private file, `.storage/ha_linksys_velop.key`. If that file is lost, Home Assistant asks for the password again. The file is deleted when the last hub is removed. Anyone who can read your whole `.storage` folder or a full backup can read both files, so protect disk and backups. See [SECURITY.md](SECURITY.md).
+- The host, port and password are encrypted in the config entry; the keys are a separate private file, `.storage/ha_linksys_routers.key`. If that file is lost, Home Assistant asks for the password again. The file is deleted when the last hub is removed. Anyone who can read your whole `.storage` folder or a full backup can read both files, so protect disk and backups. See [SECURITY.md](SECURITY.md).
 - Host names such as `localhost`, `127.1` or `*.localhost`, and loopback, link-local, multicast and reserved addresses, are refused. The fallback node reboot contacts only a private IP address reported by the router.
 - Client names, MACs and IPs are not exposed unless you enable presence tracking or client join and leave events; diagnostics are redacted.
 - In **Velop options**, open the **Clients** card and switch on **Client join and leave events**. The integration reloads and each node gets a **Network client activity** event entity. In bridge mode the router reports no clients, so none is created.
 
 ## API Reference
 
-Home Assistant actions, all for Home Assistant administrators only: `ha_linksys_velop.reboot_node` (device target), `ha_linksys_velop.refresh_now` and `ha_linksys_velop.rotate_secret_key` (replaces the encryption key and re-encrypts the stored passwords).
+Home Assistant actions, all for Home Assistant administrators only: `ha_linksys_routers.reboot_node` (device target), `ha_linksys_routers.refresh_now` and `ha_linksys_routers.rotate_secret_key` (replaces the encryption key and re-encrypts the stored passwords).
 
 `reboot_node` fields: `device_id` (one or more nodes), `wait_for_online` (default off) and `timeout` (seconds, 30 to 1800, default 300; used only with `wait_for_online`). With `wait_for_online` the call fails with an error when a node is not back before the timeout.
 
@@ -119,7 +119,7 @@ automation:
       - condition: time
         weekday: [sat]
     actions:
-      - action: ha_linksys_velop.reboot_node
+      - action: ha_linksys_routers.reboot_node
         continue_on_error: true
         data:
           device_id:
@@ -141,7 +141,7 @@ Choose the nodes in the action's **Node** field in the editor; the ids above are
 
 Without the option, use the **Availability** sensor: press **Reboot**, then `wait_for_trigger` on the node's **Availability** going to `offline` and then to `online`, each with a timeout. Waiting only for `online` can finish at once because the sensor has not yet changed.
 
-The hub **Network events** entity and the bus event `ha_linksys_velop_event` fire for `wan_connected`, `wan_disconnected`, `node_online`, `node_offline`, `node_added`, `node_removed`, `firmware_update_available`, `mode_changed`, `authentication_failed`, `node_rebooted`, `wan_ip_changed`, `node_reboot_requested`, `node_backhaul_changed` and `node_firmware_updated`. A transition must be seen in two consecutive refreshes, and nothing fires for the state at startup.
+The hub **Network events** entity and the bus event `ha_linksys_routers_event` fire for `wan_connected`, `wan_disconnected`, `node_online`, `node_offline`, `node_added`, `node_removed`, `firmware_update_available`, `mode_changed`, `authentication_failed`, `node_rebooted`, `wan_ip_changed`, `node_reboot_requested`, `node_backhaul_changed` and `node_firmware_updated`. A transition must be seen in two consecutive refreshes, and nothing fires for the state at startup.
 
 The same **Network events** entity and bus event also fire the router activity events below. Nothing fires for a run already in progress at startup.
 
@@ -257,7 +257,7 @@ automation:
 
 ## Contributing
 
-Contributions are welcome. Fork the [repository](https://github.com/nt-home/ha-linksys-velop), create a branch, make your changes, and open a pull request.
+Contributions are welcome. Fork the [repository](https://github.com/nt-home/ha-linksys-routers), create a branch, make your changes, and open a pull request.
 
 ## Tests
 

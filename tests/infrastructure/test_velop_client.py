@@ -9,7 +9,7 @@ from typing import Any
 import aiohttp
 import pytest
 
-from custom_components.ha_linksys_velop.domain.errors import (
+from custom_components.ha_linksys_routers.domain.errors import (
     AccountLockedError,
     CannotConnectError,
     ConnectionTimeoutError,
@@ -20,20 +20,20 @@ from custom_components.ha_linksys_velop.domain.errors import (
     UnknownActionError,
     UnsupportedDeviceError,
 )
-from custom_components.ha_linksys_velop.domain.models import (
+from custom_components.ha_linksys_routers.domain.models import (
     HubIdentity,
     NetworkMode,
     Node,
     NodeRole,
 )
-from custom_components.ha_linksys_velop.infrastructure import velop_client as vc
-from custom_components.ha_linksys_velop.infrastructure.transport import (
+from custom_components.ha_linksys_routers.infrastructure import velop_client as vc
+from custom_components.ha_linksys_routers.infrastructure.transport import (
     JNAP_BASE,
     JnapAction,
     JnapResponse,
     JnapTransport,
 )
-from custom_components.ha_linksys_velop.infrastructure.velop_client import VelopClient
+from custom_components.ha_linksys_routers.infrastructure.velop_client import VelopClient
 from tests.emulator.server import PASSWORD, PRIMARY_SERIAL, Emulator
 
 IDENTITY = HubIdentity(PRIMARY_SERIAL, "MX2000", "1.1.7", hardware="1")
@@ -481,7 +481,7 @@ async def test_reboot_child_falls_back_to_node_ip(
     """Unknown Reboot2 falls back to Reboot on the node's own address."""
     # The emulator listens on loopback, which production code refuses.
     monkeypatch.setattr(
-        "custom_components.ha_linksys_velop.infrastructure.velop_client."
+        "custom_components.ha_linksys_routers.infrastructure.velop_client."
         "validate_node_address",
         lambda raw: raw,
     )

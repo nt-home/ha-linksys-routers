@@ -11,7 +11,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.ha_linksys_velop.const import DOMAIN
+from custom_components.ha_linksys_routers.const import DOMAIN
 from tests.emulator.server import PRIMARY_SERIAL, Emulator
 
 

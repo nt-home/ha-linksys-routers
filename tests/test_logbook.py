@@ -16,9 +16,9 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 from pytest_homeassistant.components.recorder.common import async_wait_recording_done
 
-from custom_components.ha_linksys_velop.const import DOMAIN, EVENT_BUS_NAME
-from custom_components.ha_linksys_velop.coordinator import VelopCoordinator
-from custom_components.ha_linksys_velop.logbook import MAX_TEXT, describe
+from custom_components.ha_linksys_routers.const import DOMAIN, EVENT_BUS_NAME
+from custom_components.ha_linksys_routers.coordinator import VelopCoordinator
+from custom_components.ha_linksys_routers.logbook import MAX_TEXT, describe
 from tests.emulator.server import PRIMARY_SERIAL, Emulator, node_device
 
 if TYPE_CHECKING:

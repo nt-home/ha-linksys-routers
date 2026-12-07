@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 
-AUDIT_LOGGER = logging.getLogger("custom_components.ha_linksys_velop.audit")
+AUDIT_LOGGER = logging.getLogger("custom_components.ha_linksys_routers.audit")
 
 
 def audit(

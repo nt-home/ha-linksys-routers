@@ -9,14 +9,14 @@ import pytest
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.ha_linksys_velop.application.credentials import (
+from custom_components.ha_linksys_routers.application.credentials import (
     async_encrypt_connection,
 )
-from custom_components.ha_linksys_velop.const import (
+from custom_components.ha_linksys_routers.const import (
     CONFIG_ENTRY_MINOR_VERSION,
     DOMAIN,
 )
-from custom_components.ha_linksys_velop.domain.models import ConnectionSettings
+from custom_components.ha_linksys_routers.domain.models import ConnectionSettings
 from tests.emulator.server import PASSWORD, PRIMARY_SERIAL, Emulator
 
 
@@ -29,7 +29,7 @@ def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
 def allow_loopback(socket_enabled: None) -> Generator[None]:
     """Let tests talk to the localhost emulator and bypass the host guard."""
     with patch(
-        "custom_components.ha_linksys_velop.config_flow.validate_host",
+        "custom_components.ha_linksys_routers.config_flow.validate_host",
         side_effect=lambda h: h.strip(),
     ):
         yield
@@ -39,7 +39,7 @@ def allow_loopback(socket_enabled: None) -> Generator[None]:
 def no_retry_delay() -> Generator[None]:
     """Repeat a failed read at once instead of waiting a second."""
     with patch(
-        "custom_components.ha_linksys_velop.infrastructure.transport.RETRY_DELAY", 0
+        "custom_components.ha_linksys_routers.infrastructure.transport.RETRY_DELAY", 0
     ):
         yield
 

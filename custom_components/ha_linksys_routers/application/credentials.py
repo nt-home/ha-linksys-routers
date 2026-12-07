@@ -1,7 +1,7 @@
 """Encrypted storage of the admin password, with key rotation.
 
 The ciphertext lives in the config entry; the keys live in a separate private
-store file (``.storage/ha_linksys_velop.key``, mode 0600). The password is
+store file (``.storage/ha_linksys_routers.key``, mode 0600). The password is
 decrypted only at the moment a client is built.
 
 Rotation (SR-004): a new key is saved first, every entry is re-encrypted under
@@ -37,7 +37,7 @@ if TYPE_CHECKING:
 
     from homeassistant.core import HomeAssistant
 
-STORAGE_KEY = "ha_linksys_velop.key"
+STORAGE_KEY = "ha_linksys_routers.key"
 STORAGE_VERSION = 1
 ROTATION_MAX_AGE = timedelta(days=365)
 KEY_RETIRE_AFTER = timedelta(days=1)
@@ -53,7 +53,7 @@ class _Vault:
     keys: list[str] = field(default_factory=list)
 
 
-_VAULT: HassKey[_Vault] = HassKey("ha_linksys_velop_vault")
+_VAULT: HassKey[_Vault] = HassKey("ha_linksys_routers_vault")
 
 
 def _vault(hass: HomeAssistant) -> _Vault:

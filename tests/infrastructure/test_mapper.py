@@ -7,11 +7,11 @@ from typing import Any
 
 import pytest
 
-from custom_components.ha_linksys_velop.domain.models import (
+from custom_components.ha_linksys_routers.domain.models import (
     NetworkMode,
     NodeRole,
 )
-from custom_components.ha_linksys_velop.infrastructure import mapper
+from custom_components.ha_linksys_routers.infrastructure import mapper
 from tests.emulator.server import client_device, node_device, three_node_mesh
 
 HOSTILE: list[Any] = [None, 1, 1.5, True, "", "  ", [], {}, ["x"], {"a": 1}]

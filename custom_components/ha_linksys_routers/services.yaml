@@ -5,7 +5,7 @@ reboot_node:
       selector:
         device:
           multiple: true
-          integration: ha_linksys_velop
+          integration: ha_linksys_routers
     wait_for_online:
       required: false
       default: false

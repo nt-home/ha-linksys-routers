@@ -1,0 +1,18 @@
+{
+  "domain": "ha_linksys_routers",
+  "name": "HA Linksys Routers",
+  "codeowners": [
+    "@nt-home"
+  ],
+  "config_flow": true,
+  "dependencies": [],
+  "documentation": "https://github.com/nt-home/ha-linksys-routers",
+  "integration_type": "hub",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/nt-home/ha-linksys-routers/issues",
+  "loggers": [
+    "custom_components.ha_linksys_routers"
+  ],
+  "requirements": [],
+  "version": "2.0.0"
+}

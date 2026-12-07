@@ -18,31 +18,31 @@ from homeassistant.exceptions import HomeAssistantError, Unauthorized
 from homeassistant.helpers import issue_registry as ir
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.ha_linksys_velop.application import credentials
-from custom_components.ha_linksys_velop.application.credentials import (
+from custom_components.ha_linksys_routers.application import credentials
+from custom_components.ha_linksys_routers.application.credentials import (
     STORAGE_KEY,
     async_decrypt_password,
     async_encrypt_password,
     async_maintain_keys,
     async_rotate_key,
 )
-from custom_components.ha_linksys_velop.application.onboarding import async_probe_hub
-from custom_components.ha_linksys_velop.const import CONF_USE_SSL, DOMAIN
-from custom_components.ha_linksys_velop.domain.errors import (
+from custom_components.ha_linksys_routers.application.onboarding import async_probe_hub
+from custom_components.ha_linksys_routers.const import CONF_USE_SSL, DOMAIN
+from custom_components.ha_linksys_routers.domain.errors import (
     ConnectionTimeoutError,
     SecretUnavailableError,
 )
-from custom_components.ha_linksys_velop.infrastructure.cipher import (
+from custom_components.ha_linksys_routers.infrastructure.cipher import (
     PasswordCipher,
     generate_key,
 )
-from custom_components.ha_linksys_velop.infrastructure.transport import JnapTransport
-from custom_components.ha_linksys_velop.infrastructure.velop_client import VelopClient
+from custom_components.ha_linksys_routers.infrastructure.transport import JnapTransport
+from custom_components.ha_linksys_routers.infrastructure.velop_client import VelopClient
 from tests.emulator.server import PASSWORD, Emulator
 
-pytestmark = pytest.mark.usefixtures("socket_enabled")
+pytestmark = [pytest.mark.security, pytest.mark.usefixtures("socket_enabled")]
 
-AUDIT = "custom_components.ha_linksys_velop.audit"
+AUDIT = "custom_components.ha_linksys_routers.audit"
 
 
 async def _loaded(hass: HomeAssistant, entry: MockConfigEntry) -> None:
@@ -258,7 +258,7 @@ async def test_connection_issues(
     plain: bool,
     unverified: bool,
 ) -> None:
-    from custom_components.ha_linksys_velop.application.issues import (  # noqa: PLC0415
+    from custom_components.ha_linksys_routers.application.issues import (  # noqa: PLC0415
         sync_connection_issues,
     )
 
@@ -507,7 +507,7 @@ async def test_probe_is_bounded(emulator: Emulator) -> None:
         )
         with (
             patch(
-                "custom_components.ha_linksys_velop.application.onboarding."
+                "custom_components.ha_linksys_routers.application.onboarding."
                 "PROBE_TIMEOUT_SECONDS",
                 0.05,
             ),
@@ -519,7 +519,7 @@ async def test_probe_is_bounded(emulator: Emulator) -> None:
 async def test_diagnostics_redact_the_port(
     hass: HomeAssistant, emulator: Emulator, mock_entry: MockConfigEntry
 ) -> None:
-    from custom_components.ha_linksys_velop.diagnostics import (  # noqa: PLC0415
+    from custom_components.ha_linksys_routers.diagnostics import (  # noqa: PLC0415
         async_get_config_entry_diagnostics,
     )
 
@@ -545,7 +545,7 @@ async def test_setup_survives_a_failed_key_rotation(
 ) -> None:
     caplog.set_level(logging.INFO, logger=AUDIT)
     with patch(
-        "custom_components.ha_linksys_velop.async_maintain_keys",
+        "custom_components.ha_linksys_routers.async_maintain_keys",
         side_effect=SecretUnavailableError,
     ):
         await _loaded(hass, mock_entry)
@@ -563,7 +563,7 @@ async def test_setup_survives_a_failed_key_rotation(
 def test_only_weak_connections_are_audited_when_saved(
     caplog: pytest.LogCaptureFixture, use_ssl: bool, verify: bool, expected: list[str]
 ) -> None:
-    from custom_components.ha_linksys_velop.config_flow import (  # noqa: PLC0415
+    from custom_components.ha_linksys_routers.config_flow import (  # noqa: PLC0415
         VelopConfigFlow,
     )
 

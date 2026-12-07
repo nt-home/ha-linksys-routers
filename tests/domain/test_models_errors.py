@@ -7,8 +7,8 @@ from types import MappingProxyType
 
 import pytest
 
-from custom_components.ha_linksys_velop.domain import errors
-from custom_components.ha_linksys_velop.domain.models import (
+from custom_components.ha_linksys_routers.domain import errors
+from custom_components.ha_linksys_routers.domain.models import (
     FastSnapshot,
     FirmwareStatus,
     HubIdentity,

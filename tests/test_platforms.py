@@ -12,7 +12,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.ha_linksys_velop.const import (
+from custom_components.ha_linksys_routers.const import (
     DOMAIN,
     EVENT_BUS_NAME,
     OPT_CLIENT_EVENTS,
@@ -20,13 +20,13 @@ from custom_components.ha_linksys_velop.const import (
     OPT_TRACK_ALL,
     OPT_TRACKED_CLIENTS,
 )
-from custom_components.ha_linksys_velop.coordinator import VelopCoordinator
-from custom_components.ha_linksys_velop.domain.errors import (
+from custom_components.ha_linksys_routers.coordinator import VelopCoordinator
+from custom_components.ha_linksys_routers.domain.errors import (
     HostNotFoundError,
     InvalidAuthError,
 )
-from custom_components.ha_linksys_velop.domain.models import NetworkMode
-from custom_components.ha_linksys_velop.sensor import _sentence
+from custom_components.ha_linksys_routers.domain.models import NetworkMode
+from custom_components.ha_linksys_routers.sensor import _sentence
 from tests.emulator.server import (
     PRIMARY_SERIAL,
     Emulator,
@@ -303,7 +303,7 @@ async def test_refresh_now_without_hub(
 ) -> None:
     """refresh_now explains itself when nothing is loaded."""
     mock_entry.add_to_hass(hass)
-    from custom_components.ha_linksys_velop import async_setup  # noqa: PLC0415
+    from custom_components.ha_linksys_routers import async_setup  # noqa: PLC0415
 
     await async_setup(hass, {})
     with pytest.raises(HomeAssistantError):
@@ -373,7 +373,9 @@ async def test_setup_retry_reports_dns_failure(
     client = MagicMock()
     client.async_get_identity = AsyncMock(side_effect=HostNotFoundError)
     mock_entry.add_to_hass(hass)
-    with patch("custom_components.ha_linksys_velop.create_client", return_value=client):
+    with patch(
+        "custom_components.ha_linksys_routers.create_client", return_value=client
+    ):
         await hass.config_entries.async_setup(mock_entry.entry_id)
     assert mock_entry.state is ConfigEntryState.SETUP_RETRY
     assert "resolve" in (mock_entry.reason or "")
@@ -450,7 +452,7 @@ async def test_diagnostics_redacted(
     hass: HomeAssistant, mock_entry: MockConfigEntry
 ) -> None:
     """Diagnostics contain counts but no password, host, serial or MAC."""
-    from custom_components.ha_linksys_velop.diagnostics import (  # noqa: PLC0415
+    from custom_components.ha_linksys_routers.diagnostics import (  # noqa: PLC0415
         async_get_config_entry_diagnostics,
     )
 
@@ -467,7 +469,7 @@ async def test_device_removal_guard(
     hass: HomeAssistant, mock_entry: MockConfigEntry
 ) -> None:
     """Present nodes cannot be deleted; unknown devices can."""
-    from custom_components.ha_linksys_velop import (  # noqa: PLC0415
+    from custom_components.ha_linksys_routers import (  # noqa: PLC0415
         async_remove_config_entry_device,
     )
 
@@ -550,7 +552,7 @@ async def test_tracker_consider_home_window(
     hass: HomeAssistant, mock_entry: MockConfigEntry, emulator: Emulator
 ) -> None:
     """A departed client stays home inside the window, then goes away."""
-    from custom_components.ha_linksys_velop.device_tracker import (  # noqa: PLC0415
+    from custom_components.ha_linksys_routers.device_tracker import (  # noqa: PLC0415
         VelopTracker,
     )
 
@@ -972,7 +974,7 @@ async def test_diagnostics_include_speed_summary(
     hass: HomeAssistant, mock_entry: MockConfigEntry, emulator: Emulator
 ) -> None:
     """Diagnostics carry the speed numbers without identifying data."""
-    from custom_components.ha_linksys_velop.diagnostics import (  # noqa: PLC0415
+    from custom_components.ha_linksys_routers.diagnostics import (  # noqa: PLC0415
         async_get_config_entry_diagnostics,
     )
 
@@ -994,7 +996,7 @@ async def test_diagnostics_speed_unsupported(
     hass: HomeAssistant, mock_entry: MockConfigEntry, emulator: Emulator
 ) -> None:
     """Unsupported firmware reports no speed summary."""
-    from custom_components.ha_linksys_velop.diagnostics import (  # noqa: PLC0415
+    from custom_components.ha_linksys_routers.diagnostics import (  # noqa: PLC0415
         async_get_config_entry_diagnostics,
     )
 
@@ -1013,7 +1015,7 @@ async def test_busy_hub_timeout_keeps_data_during_run(
     """A hub too busy to answer mid speed check does not go unavailable."""
     from unittest.mock import patch  # noqa: PLC0415
 
-    from custom_components.ha_linksys_velop.domain.errors import (  # noqa: PLC0415
+    from custom_components.ha_linksys_routers.domain.errors import (  # noqa: PLC0415
         ConnectionTimeoutError,
     )
 
@@ -1041,7 +1043,7 @@ async def test_timeout_outside_a_run_still_fails(
     """Without a run in progress a timeout is a normal failure."""
     from unittest.mock import patch  # noqa: PLC0415
 
-    from custom_components.ha_linksys_velop.domain.errors import (  # noqa: PLC0415
+    from custom_components.ha_linksys_routers.domain.errors import (  # noqa: PLC0415
         ConnectionTimeoutError,
     )
 

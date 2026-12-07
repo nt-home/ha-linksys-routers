@@ -14,24 +14,24 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.ha_linksys_velop import application
-from custom_components.ha_linksys_velop.application import credentials
-from custom_components.ha_linksys_velop.application.credentials import (
+from custom_components.ha_linksys_routers import application
+from custom_components.ha_linksys_routers.application import credentials
+from custom_components.ha_linksys_routers.application.credentials import (
     STORAGE_KEY,
     async_decrypt_password,
     async_encrypt_password,
 )
-from custom_components.ha_linksys_velop.application.factory import create_client
-from custom_components.ha_linksys_velop.const import (
+from custom_components.ha_linksys_routers.application.factory import create_client
+from custom_components.ha_linksys_routers.const import (
     CONF_PIN_CERTIFICATE,
     CONF_USE_SSL,
     DOMAIN,
 )
-from custom_components.ha_linksys_velop.domain.errors import (
+from custom_components.ha_linksys_routers.domain.errors import (
     CannotConnectError,
     SecretUnavailableError,
 )
-from custom_components.ha_linksys_velop.infrastructure.cipher import (
+from custom_components.ha_linksys_routers.infrastructure.cipher import (
     PREFIX,
     PasswordCipher,
     generate_key,
@@ -39,7 +39,7 @@ from custom_components.ha_linksys_velop.infrastructure.cipher import (
 )
 from tests.emulator.server import PASSWORD, PRIMARY_SERIAL, Emulator
 
-pytestmark = pytest.mark.usefixtures("socket_enabled")
+pytestmark = [pytest.mark.security, pytest.mark.usefixtures("socket_enabled")]
 
 
 def test_cipher_round_trip_and_tagging() -> None:
@@ -133,7 +133,7 @@ async def test_migration_encrypts_legacy_plaintext(
 async def test_migration_keeps_already_encrypted_and_rejects_future(
     hass: HomeAssistant, emulator: Emulator, entry_data: dict[str, Any]
 ) -> None:
-    from custom_components.ha_linksys_velop import async_migrate_entry
+    from custom_components.ha_linksys_routers import async_migrate_entry
 
     token = entry_data[CONF_PASSWORD]
     entry = MockConfigEntry(
@@ -152,7 +152,7 @@ async def test_diagnostics_never_contain_password_or_ciphertext(
 ) -> None:
     from homeassistant.components.diagnostics import REDACTED  # noqa: F401
 
-    from custom_components.ha_linksys_velop.diagnostics import (
+    from custom_components.ha_linksys_routers.diagnostics import (
         async_get_config_entry_diagnostics,
     )
 
@@ -223,7 +223,7 @@ async def test_entered_values_are_never_changed_by_the_port(
         seen.update(kw, port=p)
         return _unreachable()
 
-    with patch("custom_components.ha_linksys_velop.config_flow.create_client", fake):
+    with patch("custom_components.ha_linksys_routers.config_flow.create_client", fake):
         await _user_flow(
             hass,
             {
@@ -269,7 +269,7 @@ async def test_setup_passes_verify_flag(
     )
     entry.add_to_hass(hass)
     with patch(
-        "custom_components.ha_linksys_velop.create_client", wraps=create_client
+        "custom_components.ha_linksys_routers.create_client", wraps=create_client
     ) as spy:
         await hass.config_entries.async_setup(entry.entry_id)
     assert spy.call_args.kwargs["verify_ssl"] is True
@@ -278,7 +278,7 @@ async def test_setup_passes_verify_flag(
 
 def test_strings_json_mirrors_translations() -> None:
     """strings.json and translations/en.json must never drift apart."""
-    base = Path(__file__).parents[1] / "custom_components" / "ha_linksys_velop"
+    base = Path(__file__).parents[1] / "custom_components" / "ha_linksys_routers"
     assert json.loads((base / "strings.json").read_text()) == json.loads(
         (base / "translations" / "en.json").read_text()
     )

@@ -40,5 +40,9 @@ jobs:
         run: pylint custom_components
       - name: Tests with coverage
         run: pytest --cov-fail-under=95 --cov-branch
+      - name: Layer coverage
+        run: coverage report --include="*/domain/*,*/application/*" --fail-under=90
+      - name: Security suite
+        run: pytest -m security --no-cov
       - name: Dependency advisory scan
         run: pip-audit -r requirements_test.txt

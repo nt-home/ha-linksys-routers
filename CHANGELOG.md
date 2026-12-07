@@ -4,6 +4,15 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-07
+
+### Changed
+
+- **Breaking:** renamed the project to `ha-linksys-routers` so it can support other Linksys routers, such as the MR-series, alongside the Velop MX-series. The integration domain is now `ha_linksys_routers` and its friendly name is **HA Linksys Routers**
+- **Breaking:** the domain change makes Home Assistant treat the integration as new. Remove the old **Linksys Velop** entry and add **HA Linksys Routers** again
+- **Breaking:** the event bus is `ha_linksys_routers_event`, the actions are `ha_linksys_routers.*`, and the key file is `.storage/ha_linksys_routers.key`. Update automations and scripts that use the old names. Stored passwords cannot be decrypted with the new key, so Home Assistant asks for the router password again
+- Repository, documentation, release workflow, `CLAUDE.md` and tests renamed to the new project name
+
 ## [1.6.1] - 2026-12-04
 
 ### Changed
@@ -50,8 +59,8 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ### Added
 
-- Audit log: setup, reauthentication, reconfiguration, option changes, failed sign-in, reboot, channel scan, speed check, key rotation, refused access and a connection saved over plain HTTP or without certificate checks are written by the `custom_components.ha_linksys_velop.audit` logger with the outcome, the entry id and the Home Assistant user id, never a password, key or address
-- `ha_linksys_velop.rotate_secret_key` action (administrators only) and an automatic yearly rotation of the password encryption key; every stored password is re-encrypted first and the previous key is removed after a day, so a crash cannot leave ciphertext without its key
+- Audit log: setup, reauthentication, reconfiguration, option changes, failed sign-in, reboot, channel scan, speed check, key rotation, refused access and a connection saved over plain HTTP or without certificate checks are written by the `custom_components.ha_linksys_routers.audit` logger with the outcome, the entry id and the Home Assistant user id, never a password, key or address
+- `ha_linksys_routers.rotate_secret_key` action (administrators only) and an automatic yearly rotation of the password encryption key; every stored password is re-encrypted first and the previous key is removed after a day, so a crash cannot leave ciphertext without its key
 - Repair issues for a hub reached over plain HTTP and for HTTPS without certificate verification
 - Overall 30 second limit on the setup check of a hub
 - One request at a time per hub, so a refresh, a reboot and a scan never interleave their sign-ins
@@ -198,7 +207,7 @@ First stable release.
 ### Changed
 
 - Bump the integration version to 1.0.0
-- Restrict the `ha_linksys_velop.reboot_node` action to Home Assistant administrators
+- Restrict the `ha_linksys_routers.reboot_node` action to Home Assistant administrators
 - Updating an already configured hub from the setup form also stores the password that was just verified at the new address
 - Check out repositories in CI without persisted credentials
 - Rewrite SECURITY.md to describe how credentials are protected and the remaining accepted risks
@@ -253,7 +262,7 @@ First stable release.
 - **Start speed check** button on the hub that runs the router's built-in speed check over JNAP (`healthcheck/RunHealthCheck`)
 - **Channel scan running** and **Speed check running** diagnostic binary sensors on the hub
 - Diagnostic sensors for the last speed check: download and upload (Mbps), ping (ms), last run time, and a disabled-by-default result (exit code)
-- Hub events `channel_scan_started`, `channel_scan_completed`, `speed_test_started`, `speed_test_completed` and `speed_test_failed` on the **Events** entity and the `ha_linksys_velop_event` bus event; completed speed checks carry `download_mbps`, `upload_mbps` and `latency_ms`
+- Hub events `channel_scan_started`, `channel_scan_completed`, `speed_test_started`, `speed_test_completed` and `speed_test_failed` on the **Events** entity and the `ha_linksys_routers_event` bus event; completed speed checks carry `download_mbps`, `upload_mbps` and `latency_ms`
 - Tolerance for a router that stops answering during a scan or speed check: the last data is kept for up to 5 minutes instead of going unavailable
 - Detection of runs started from the Linksys app, with the status refresh speeding up to 5 s while a scan or speed check runs
 - Speed check and channel scan summary in the redacted diagnostics download
@@ -271,7 +280,7 @@ First stable release.
 
 ### Added
 
-- **Client join and leave events** per mesh node: `client_joined` and `client_left` on a new per-node **Client activity** event entity and on the `ha_linksys_velop_event` bus event, with `node_name`, `node_serial`, `client_name` and `client_mac` (bus `device_id` is the node's device)
+- **Client join and leave events** per mesh node: `client_joined` and `client_left` on a new per-node **Client activity** event entity and on the `ha_linksys_routers_event` bus event, with `node_name`, `node_serial`, `client_name` and `client_mac` (bus `device_id` is the node's device)
 - **Client join and leave events** switch in the **Velop options** (Clients card), off by default because the events carry client identifiers
 - Roaming detection: a client that moves between nodes fires `client_left` on the old node and `client_joined` on the new one
 - Debounced client events: a change must be seen in two consecutive refreshes, nothing fires for clients present at startup, and client events pause in bridge mode instead of reporting a mass leave
@@ -291,7 +300,7 @@ First stable release.
 
 - **Verify SSL certificate** option under **Use SSL** in the setup and reconfigure forms, off by default so the router's self-signed certificate keeps working; turn it on when a proxy with a valid certificate is in front of the node
 - Port-aware **Use SSL**: port 80 turns it off, ports 443 and 8443 turn it on, any other port keeps the chosen value
-- Encrypted storage of the admin password with Fernet; the key lives in a separate private file (`.storage/ha_linksys_velop.key`) and the password is decrypted only when a client is built
+- Encrypted storage of the admin password with Fernet; the key lives in a separate private file (`.storage/ha_linksys_routers.key`) and the password is decrypted only when a client is built
 - Config entry migration 1.1 to 1.2 that encrypts an existing plaintext password and adds `verify_ssl`
 - Reauthentication prompt when the stored password cannot be decrypted, for example after the key file is lost
 - Tests for encryption, migration, certificate verification, port-based SSL and `strings.json` parity with `translations/en.json`
@@ -311,27 +320,28 @@ First stable release.
 ### Added
 
 - First implementation: guided setup (host, port, SSL, admin password), node picker with areas, reconfigure, reauth and options flows.
-- Hub and child-node devices, sensors, binary sensors, reboot buttons, firmware update entities, event entity and `ha_linksys_velop_event` bus event.
+- Hub and child-node devices, sensors, binary sensors, reboot buttons, firmware update entities, event entity and `ha_linksys_routers_event` bus event.
 - `reboot_node` and `refresh_now` actions, redacted diagnostics, repair issue for locked admin accounts.
 - Emulated JNAP router test harness (router mode, bridge mode, self-signed HTTPS, failure modes).
 
-[Unreleased]: https://github.com/nt-home/ha-linksys-velop/compare/v1.6.1...HEAD
-[1.6.1]: https://github.com/nt-home/ha-linksys-velop/compare/v1.6.0...v1.6.1
-[1.6.0]: https://github.com/nt-home/ha-linksys-velop/compare/v1.5.0...v1.6.0
-[1.5.0]: https://github.com/nt-home/ha-linksys-velop/compare/v1.4.0...v1.5.0
-[1.4.0]: https://github.com/nt-home/ha-linksys-velop/compare/v1.3.5...v1.4.0
-[1.3.5]: https://github.com/nt-home/ha-linksys-velop/compare/v1.3.4...v1.3.5
-[1.3.4]: https://github.com/nt-home/ha-linksys-velop/compare/v1.3.3...v1.3.4
-[1.3.3]: https://github.com/nt-home/ha-linksys-velop/compare/v1.3.2...v1.3.3
-[1.3.2]: https://github.com/nt-home/ha-linksys-velop/compare/v1.3.1...v1.3.2
-[1.3.1]: https://github.com/nt-home/ha-linksys-velop/compare/v1.3.0...v1.3.1
-[1.3.0]: https://github.com/nt-home/ha-linksys-velop/compare/v1.2.0...v1.3.0
-[1.2.0]: https://github.com/nt-home/ha-linksys-velop/compare/v1.1.0...v1.2.0
-[1.1.0]: https://github.com/nt-home/ha-linksys-velop/compare/v1.0.0...v1.1.0
-[1.0.0]: https://github.com/nt-home/ha-linksys-velop/compare/v0.5.1...v1.0.0
-[0.5.1]: https://github.com/nt-home/ha-linksys-velop/compare/v0.5.0...v0.5.1
-[0.5.0]: https://github.com/nt-home/ha-linksys-velop/compare/v0.4.0...v0.5.0
-[0.4.0]: https://github.com/nt-home/ha-linksys-velop/compare/v0.3.0...v0.4.0
-[0.3.0]: https://github.com/nt-home/ha-linksys-velop/compare/v0.2.0...v0.3.0
-[0.2.0]: https://github.com/nt-home/ha-linksys-velop/compare/v0.1.0...v0.2.0
-[0.1.0]: https://github.com/nt-home/ha-linksys-velop/releases/tag/v0.1.0
+[Unreleased]: https://github.com/nt-home/ha-linksys-routers/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/nt-home/ha-linksys-routers/compare/v1.6.1...v2.0.0
+[1.6.1]: https://github.com/nt-home/ha-linksys-routers/compare/v1.6.0...v1.6.1
+[1.6.0]: https://github.com/nt-home/ha-linksys-routers/compare/v1.5.0...v1.6.0
+[1.5.0]: https://github.com/nt-home/ha-linksys-routers/compare/v1.4.0...v1.5.0
+[1.4.0]: https://github.com/nt-home/ha-linksys-routers/compare/v1.3.5...v1.4.0
+[1.3.5]: https://github.com/nt-home/ha-linksys-routers/compare/v1.3.4...v1.3.5
+[1.3.4]: https://github.com/nt-home/ha-linksys-routers/compare/v1.3.3...v1.3.4
+[1.3.3]: https://github.com/nt-home/ha-linksys-routers/compare/v1.3.2...v1.3.3
+[1.3.2]: https://github.com/nt-home/ha-linksys-routers/compare/v1.3.1...v1.3.2
+[1.3.1]: https://github.com/nt-home/ha-linksys-routers/compare/v1.3.0...v1.3.1
+[1.3.0]: https://github.com/nt-home/ha-linksys-routers/compare/v1.2.0...v1.3.0
+[1.2.0]: https://github.com/nt-home/ha-linksys-routers/compare/v1.1.0...v1.2.0
+[1.1.0]: https://github.com/nt-home/ha-linksys-routers/compare/v1.0.0...v1.1.0
+[1.0.0]: https://github.com/nt-home/ha-linksys-routers/compare/v0.5.1...v1.0.0
+[0.5.1]: https://github.com/nt-home/ha-linksys-routers/compare/v0.5.0...v0.5.1
+[0.5.0]: https://github.com/nt-home/ha-linksys-routers/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/nt-home/ha-linksys-routers/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/nt-home/ha-linksys-routers/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/nt-home/ha-linksys-routers/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/nt-home/ha-linksys-routers/releases/tag/v0.1.0
