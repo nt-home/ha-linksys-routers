@@ -6,25 +6,25 @@ from typing import TYPE_CHECKING
 
 from homeassistant.components.update import UpdateDeviceClass, UpdateEntity
 
-from .entity import VelopEntity, async_add_node_entities
+from .entity import LinksysEntity, async_add_node_entities
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers.entity import Entity
     from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-    from .coordinator import VelopConfigEntry, VelopCoordinator
+    from .coordinator import LinksysConfigEntry, LinksysCoordinator
     from .domain.models import Node
 
 PARALLEL_UPDATES = 0
 
 
-class VelopFirmwareUpdate(VelopEntity, UpdateEntity):
+class LinksysFirmwareUpdate(LinksysEntity, UpdateEntity):
     """Firmware version and availability of one node."""
 
     _attr_device_class = UpdateDeviceClass.FIRMWARE
 
-    def __init__(self, coordinator: VelopCoordinator, serial: str) -> None:
+    def __init__(self, coordinator: LinksysCoordinator, serial: str) -> None:
         """Create the update entity."""
         super().__init__(coordinator, serial, "firmware")
 
@@ -51,13 +51,13 @@ class VelopFirmwareUpdate(VelopEntity, UpdateEntity):
         return node.firmware
 
 
-def _factory(coordinator: VelopCoordinator, node: Node) -> list[Entity]:
-    return [VelopFirmwareUpdate(coordinator, node.serial)]
+def _factory(coordinator: LinksysCoordinator, node: Node) -> list[Entity]:
+    return [LinksysFirmwareUpdate(coordinator, node.serial)]
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: VelopConfigEntry,
+    entry: LinksysConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up firmware update entities for every node."""

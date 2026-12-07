@@ -1,4 +1,4 @@
-"""Tests for the Velop client adapter."""
+"""Tests for the Linksys client adapter."""
 
 from __future__ import annotations
 
@@ -26,14 +26,16 @@ from custom_components.ha_linksys_routers.domain.models import (
     Node,
     NodeRole,
 )
-from custom_components.ha_linksys_routers.infrastructure import velop_client as vc
+from custom_components.ha_linksys_routers.infrastructure import linksys_client as vc
+from custom_components.ha_linksys_routers.infrastructure.linksys_client import (
+    LinksysClient,
+)
 from custom_components.ha_linksys_routers.infrastructure.transport import (
     JNAP_BASE,
     JnapAction,
     JnapResponse,
     JnapTransport,
 )
-from custom_components.ha_linksys_routers.infrastructure.velop_client import VelopClient
 from tests.emulator.server import PASSWORD, PRIMARY_SERIAL, Emulator
 
 IDENTITY = HubIdentity(PRIMARY_SERIAL, "MX2000", "1.1.7", hardware="1")
@@ -48,9 +50,9 @@ async def session() -> AsyncGenerator[aiohttp.ClientSession]:
 
 def client_for(
     session: aiohttp.ClientSession, emu: Emulator, password: str | None = PASSWORD
-) -> VelopClient:
+) -> LinksysClient:
     """Build a client wired to the emulator."""
-    return VelopClient(
+    return LinksysClient(
         JnapTransport(session, "127.0.0.1", emu.port, use_ssl=False, password=password)
     )
 
@@ -90,10 +92,10 @@ class FakeTransport:
 def fake(
     calls: Mapping[str, Any] | None = None,
     transaction: Sequence[JnapResponse] | None = None,
-) -> tuple[VelopClient, FakeTransport]:
+) -> tuple[LinksysClient, FakeTransport]:
     """Build a client over a fake transport."""
     transport = FakeTransport(calls, transaction)
-    return VelopClient(transport), transport  # type: ignore[arg-type]
+    return LinksysClient(transport), transport  # type: ignore[arg-type]
 
 
 def ok(output: Mapping[str, Any] | None = None) -> JnapResponse:
@@ -138,7 +140,7 @@ async def test_identity_mode_action_unknown_tolerated(
 
 
 async def test_identity_missing_serial() -> None:
-    """A payload without a serial is not a Velop."""
+    """A payload without a serial is not a Linksys."""
     client, _ = fake({"core/GetDeviceInfo": {"modelNumber": "x"}})
     with pytest.raises(UnsupportedDeviceError):
         await client.async_get_identity()
@@ -481,7 +483,7 @@ async def test_reboot_child_falls_back_to_node_ip(
     """Unknown Reboot2 falls back to Reboot on the node's own address."""
     # The emulator listens on loopback, which production code refuses.
     monkeypatch.setattr(
-        "custom_components.ha_linksys_routers.infrastructure.velop_client."
+        "custom_components.ha_linksys_routers.infrastructure.linksys_client."
         "validate_node_address",
         lambda raw: raw,
     )

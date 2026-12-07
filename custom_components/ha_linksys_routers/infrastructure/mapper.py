@@ -59,7 +59,7 @@ def map_identity(output: Mapping[str, Any]) -> HubIdentity | None:
     services = output.get("services")
     return HubIdentity(
         serial=serial,
-        model=_str(output.get("modelNumber")) or "Velop",
+        model=_str(output.get("modelNumber")) or "Linksys",
         firmware=_str(output.get("firmwareVersion")) or "unknown",
         hardware=_str(output.get("hardwareVersion")),
         manufacturer=_str(output.get("manufacturer")) or "Linksys",
@@ -146,7 +146,7 @@ def _node_name(props: Mapping[str, str], device: Mapping[str, Any], serial: str)
         return name
     model = device.get("model")
     model_no = _str(model.get("modelNumber")) if isinstance(model, dict) else None
-    return f"{model_no or 'Velop'} {serial[-4:]}"
+    return f"{model_no or 'Linksys'} {serial[-4:]}"
 
 
 def map_devices(
@@ -287,7 +287,7 @@ def _map_node(
         device_id=device_id,
         serial=serial,
         name=_node_name(props, device, serial),
-        model=_str(model.get("modelNumber")) or "Velop",
+        model=_str(model.get("modelNumber")) or "Linksys",
         role=role,
         online=role is NodeRole.PRIMARY or bool(conns),
         firmware=_str(unit.get("firmwareVersion")),

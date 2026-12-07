@@ -10,10 +10,10 @@ from ..domain.errors import (
     AccountLockedError,
     CannotConnectError,
     InvalidAuthError,
+    LinksysError,
     NotPrimaryNodeError,
     UnknownActionError,
     UnsupportedDeviceError,
-    VelopError,
 )
 from ..domain.models import (
     FastSnapshot,
@@ -67,8 +67,8 @@ ACTION_REBOOT = f"{JNAP_BASE}core/Reboot"
 ACTION_REBOOT_NODE = f"{JNAP_BASE}core/Reboot2"
 
 
-class VelopClient:
-    """Talk to one Velop primary node and map answers to domain models."""
+class LinksysClient:
+    """Talk to one Linksys primary node and map answers to domain models."""
 
     def __init__(self, transport: JnapTransport) -> None:
         """Create the adapter around a transport."""
@@ -88,7 +88,7 @@ class VelopClient:
             )
         except UnknownActionError, InvalidAuthError:
             return identity
-        except VelopError:
+        except LinksysError:
             _LOGGER.debug("GetDeviceMode unavailable")
             return identity
         if not mapper.is_primary_mode(mode):
@@ -157,7 +157,7 @@ class VelopClient:
         """Count Wi-Fi clients per node; the bridge device list has no parents."""
         try:
             output = await self._transport.async_call(ACTION_WIRELESS_CONNECTIONS)
-        except VelopError:
+        except LinksysError:
             _LOGGER.debug("Per-node client counts are unavailable in bridge mode")
             return mapper.with_client_counts(nodes, None)
         return mapper.with_client_counts(nodes, mapper.map_wireless_counts(output))
@@ -224,7 +224,7 @@ def _raise_if_fatal(response: JnapResponse) -> None:
         return
     except InvalidAuthError, AccountLockedError:
         raise
-    except VelopError:
+    except LinksysError:
         _LOGGER.debug("Action failed with result %s", response.result)
 
 

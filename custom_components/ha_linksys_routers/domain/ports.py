@@ -9,7 +9,7 @@ if TYPE_CHECKING:
 
 
 class HubPort(Protocol):
-    """Contract for talking to one Velop hub."""
+    """Contract for talking to one Linksys hub."""
 
     async def async_get_identity(self) -> HubIdentity:
         """Return the unauthenticated identity of the primary node."""

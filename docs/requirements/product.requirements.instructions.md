@@ -6,7 +6,7 @@
 | Date                | 2026-11-25                                                                                   |
 | Owner               | Repository maintainer of ha-linksys-routers                                                    |
 | Status              | Draft; deviations DEV-01 to DEV-08 accepted by the owner on 2026-11-25                       |
-| Product             | ha-linksys-routers (Home Assistant custom integration for Linksys Velop MX-series)             |
+| Product             | ha-linksys-routers (Home Assistant custom integration for Linksys routers, starting with the Velop MX-series) |
 | Target platform     | Home Assistant Core 2026.11.0 and newer (live reference instance: 2026.11.3, Python 3.14.10) |
 | Evidence convention | IDs such as HA-8, LK-3, ST-14 and WS-1 are listed in Appendix B and Appendix C               |
 
@@ -612,7 +612,7 @@ Setup flow:
 ```mermaid
 flowchart LR
     A(["Start"]) --> n1["Install from Marketplace"]
-    n1 --> n2["Add integration: Linksys Velop Local"]
+    n1 --> n2["Add integration: HA Linksys Routers"]
     n2 --> n3["Form: host, port, password, Use SSL"]
     n3 --> B{"Input valid?"}
     B -- No --> n3

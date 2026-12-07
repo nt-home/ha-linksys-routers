@@ -41,7 +41,7 @@ from custom_components.ha_linksys_routers.const import (
 from custom_components.ha_linksys_routers.domain.errors import (
     HostNotFoundError,
     InvalidHostError,
-    VelopError,
+    LinksysError,
 )
 from custom_components.ha_linksys_routers.domain.models import ConnectionSettings
 from custom_components.ha_linksys_routers.domain.validation import validate_host
@@ -121,7 +121,7 @@ async def test_user_flow_happy_path(hass: HomeAssistant, emulator: Emulator) -> 
     """The user step validates the hub and creates the entry directly."""
     result = await _submit_user(hass, emulator)
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["title"] == "Velop MX2000 5678"
+    assert result["title"] == "Linksys MX2000 5678"
     data = result["data"]
     assert set(data) == {
         CONF_HOST,
@@ -175,14 +175,14 @@ async def test_user_flow_empty_port_defaults(
 
 async def test_probe_blank_string_port(hass: HomeAssistant, emulator: Emulator) -> None:
     """The probe treats an empty-string port like a missing one."""
-    flow = config_flow.VelopConfigFlow()
+    flow = config_flow.LinksysConfigFlow()
     flow.hass = hass
     with (
         patch(
             "custom_components.ha_linksys_routers.config_flow.validate_port",
             side_effect=config_flow.validate_port,
         ) as spy,
-        pytest.raises(VelopError),
+        pytest.raises(LinksysError),
     ):
         await flow._async_probe(_user_input(emulator, **{CONF_PORT: ""}))
     spy.assert_called_once_with(None, use_ssl=False)
@@ -216,7 +216,7 @@ async def test_user_flow_out_of_range_port(
 
 async def test_probe_port_out_of_range(hass: HomeAssistant, emulator: Emulator) -> None:
     """The domain rule still rejects a bad port if the selector is bypassed."""
-    flow = config_flow.VelopConfigFlow()
+    flow = config_flow.LinksysConfigFlow()
     flow.hass = hass
     with pytest.raises(InvalidHostError):
         await flow._async_probe(_user_input(emulator, **{CONF_PORT: 70000}))
@@ -270,8 +270,8 @@ async def test_user_flow_unresolvable_host(
 ) -> None:
     """A host name that fails DNS gives cannot_resolve."""
     with patch(
-        "custom_components.ha_linksys_routers.infrastructure.velop_client."
-        "VelopClient.async_get_identity",
+        "custom_components.ha_linksys_routers.infrastructure.linksys_client."
+        "LinksysClient.async_get_identity",
         side_effect=HostNotFoundError,
     ):
         result = await _submit_user(hass, emulator)
@@ -326,7 +326,7 @@ async def test_user_flow_invalid_host(hass: HomeAssistant, emulator: Emulator) -
 
 def test_error_key_unknown() -> None:
     """An unmapped domain error falls back to unknown."""
-    assert config_flow._error_key(VelopError("x")) == "unknown"
+    assert config_flow._error_key(LinksysError("x")) == "unknown"
 
 
 async def test_user_flow_duplicate_updates_host(
@@ -358,7 +358,7 @@ async def test_user_flow_bridge_mode(hass: HomeAssistant, emulator: Emulator) ->
     emulator.wan_type = "Bridge"
     result = await _submit_user(hass, emulator)
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["title"] == "Velop MX2000 5678"
+    assert result["title"] == "Linksys MX2000 5678"
 
 
 async def test_user_flow_self_signed_https(hass: HomeAssistant) -> None:
@@ -517,7 +517,7 @@ async def _reauth_form(
         domain=DOMAIN,
         data={**entry_data, CONF_PASSWORD: await async_encrypt_password(hass, WRONG)},
         unique_id=PRIMARY_SERIAL,
-        title="Velop MX2000 5678",
+        title="Linksys MX2000 5678",
     )
     await _setup(hass, entry)
     assert entry.state is ConfigEntryState.SETUP_ERROR

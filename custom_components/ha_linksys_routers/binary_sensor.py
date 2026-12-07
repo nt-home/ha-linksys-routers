@@ -11,7 +11,7 @@ from homeassistant.components.binary_sensor import (
 from homeassistant.const import EntityCategory
 
 from .domain.models import NodeRole
-from .entity import VelopEntity, async_add_node_entities
+from .entity import LinksysEntity, async_add_node_entities
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -20,18 +20,18 @@ if TYPE_CHECKING:
     from homeassistant.helpers.entity import Entity
     from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-    from .coordinator import VelopConfigEntry, VelopCoordinator
+    from .coordinator import LinksysConfigEntry, LinksysCoordinator
     from .domain.models import HubSnapshot, Node
 
 PARALLEL_UPDATES = 0
 
 
-class VelopInternetSensor(VelopEntity, BinarySensorEntity):
+class LinksysInternetSensor(LinksysEntity, BinarySensorEntity):
     """Whether the hub reports a working internet connection."""
 
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
 
-    def __init__(self, coordinator: VelopCoordinator, serial: str) -> None:
+    def __init__(self, coordinator: LinksysCoordinator, serial: str) -> None:
         """Create the sensor."""
         super().__init__(coordinator, serial, "internet")
 
@@ -41,12 +41,12 @@ class VelopInternetSensor(VelopEntity, BinarySensorEntity):
         return self.snapshot.wan.connected
 
 
-class VelopNodeSensor(VelopEntity, BinarySensorEntity):
+class LinksysNodeSensor(LinksysEntity, BinarySensorEntity):
     """Whether a child node is online."""
 
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
 
-    def __init__(self, coordinator: VelopCoordinator, serial: str) -> None:
+    def __init__(self, coordinator: LinksysCoordinator, serial: str) -> None:
         """Create the sensor."""
         super().__init__(coordinator, serial, "node_connectivity")
 
@@ -57,7 +57,7 @@ class VelopNodeSensor(VelopEntity, BinarySensorEntity):
         return None if node is None else node.online
 
 
-class VelopActivitySensor(VelopEntity, BinarySensorEntity):
+class LinksysActivitySensor(LinksysEntity, BinarySensorEntity):
     """Whether Channel Finder or a speed check is running on the hub."""
 
     _attr_device_class = BinarySensorDeviceClass.RUNNING
@@ -65,7 +65,7 @@ class VelopActivitySensor(VelopEntity, BinarySensorEntity):
 
     def __init__(
         self,
-        coordinator: VelopCoordinator,
+        coordinator: LinksysCoordinator,
         serial: str,
         key: str,
         value_fn: Callable[[HubSnapshot], bool | None],
@@ -84,13 +84,13 @@ def _speed_running(snap: HubSnapshot) -> bool | None:
     return None if snap.speed_test is None else snap.speed_test.running
 
 
-def _factory(coordinator: VelopCoordinator, node: Node) -> list[Entity]:
+def _factory(coordinator: LinksysCoordinator, node: Node) -> list[Entity]:
     if node.role is NodeRole.PRIMARY:
-        entities: list[Entity] = [VelopInternetSensor(coordinator, node.serial)]
+        entities: list[Entity] = [LinksysInternetSensor(coordinator, node.serial)]
         snap = coordinator.data
         if snap.channel_scan_running is not None:
             entities.append(
-                VelopActivitySensor(
+                LinksysActivitySensor(
                     coordinator,
                     node.serial,
                     "channel_scan_running",
@@ -99,17 +99,17 @@ def _factory(coordinator: VelopCoordinator, node: Node) -> list[Entity]:
             )
         if snap.speed_test is not None:
             entities.append(
-                VelopActivitySensor(
+                LinksysActivitySensor(
                     coordinator, node.serial, "speed_test_running", _speed_running
                 )
             )
         return entities
-    return [VelopNodeSensor(coordinator, node.serial)]
+    return [LinksysNodeSensor(coordinator, node.serial)]
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: VelopConfigEntry,
+    entry: LinksysConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up binary sensors for every node."""

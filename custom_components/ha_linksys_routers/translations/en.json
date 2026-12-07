@@ -2,8 +2,8 @@
   "config": {
     "step": {
       "user": {
-        "title": "Connect to your Velop",
-        "description": "Enter the address and admin password of the primary Velop node. If Use SSL is off, the password is sent unencrypted over your network. The password is stored encrypted.",
+        "title": "Connect to your Linksys router",
+        "description": "Enter the address and admin password of the primary node. If Use SSL is off, the password is sent unencrypted over your network. The password is stored encrypted.",
         "data": {
           "host": "Host",
           "port": "Port",
@@ -22,7 +22,7 @@
         }
       },
       "reconfigure": {
-        "title": "Reconfigure your Velop",
+        "title": "Reconfigure your Linksys router",
         "description": "Change how Home Assistant connects. Leave the password empty to keep the stored one.",
         "data": {
           "host": "Host",
@@ -58,7 +58,7 @@
       "timeout": "The router did not answer in time.",
       "invalid_auth": "The admin password was rejected.",
       "account_locked": "The router has temporarily locked admin sign-in. Wait a few minutes and try again.",
-      "unsupported_device": "The address did not answer like a Linksys Velop.",
+      "unsupported_device": "The address did not answer like a Linksys router.",
       "not_primary_node": "This address is a child node. Use the primary node.",
       "invalid_host": "Enter a host name or IP address without http://, a path or a port.",
       "unknown": "An unexpected error occurred.",
@@ -67,8 +67,8 @@
       "certificate_changed": "The router presented a different certificate than the pinned one. Reconfigure the integration to pin the new certificate only if you expect the change."
     },
     "abort": {
-      "already_configured": "This Velop is already configured. Its connection details and password were updated.",
-      "wrong_hub": "The address belongs to a different Velop than the one being changed.",
+      "already_configured": "This router is already configured. Its connection details and password were updated.",
+      "wrong_hub": "The address belongs to a different router than the one being changed.",
       "reconfigure_successful": "Reconfiguration was successful.",
       "reauth_successful": "Re-authentication was successful.",
       "unknown": "An unexpected error occurred.",
@@ -78,7 +78,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Velop options",
+        "title": "Linksys options",
         "sections": {
           "refresh": {
             "name": "Refresh",
@@ -133,10 +133,10 @@
       "message": "Home Assistant could not resolve the router's host name. Check Home Assistant's DNS settings, or use the router's IP address."
     },
     "wrong_hub": {
-      "message": "The router at the configured address is a different Velop."
+      "message": "The router at the configured address is a different router."
     },
     "unknown_node": {
-      "message": "The selected device is not a node of a loaded Velop."
+      "message": "The selected device is not a node of a loaded router."
     },
     "reboot_recent": {
       "message": "This node was rebooted less than a minute ago."
@@ -145,7 +145,7 @@
       "message": "The router did not accept the reboot command."
     },
     "no_hub": {
-      "message": "No Velop is loaded."
+      "message": "No router is loaded."
     },
     "secret_unavailable": {
       "message": "The stored admin password could not be decrypted. Reauthenticate to enter it again."
@@ -171,7 +171,7 @@
   },
   "issues": {
     "account_locked": {
-      "title": "Velop admin sign-in locked",
+      "title": "Linksys admin sign-in locked",
       "description": "The router locked or delayed admin sign-in after failed attempts. Wait a few minutes, then reauthenticate the integration."
     },
     "plain_http": {
@@ -346,11 +346,11 @@
   "services": {
     "reboot_node": {
       "name": "Reboot node",
-      "description": "Reboots a Velop node. Rebooting the primary node restarts the whole mesh. Turn on Wait for online to continue only once the nodes are back.",
+      "description": "Reboots a mesh node. Rebooting the primary node restarts the whole mesh. Turn on Wait for online to continue only once the nodes are back.",
       "fields": {
         "device_id": {
           "name": "Node",
-          "description": "The Velop node to reboot."
+          "description": "The mesh node to reboot."
         },
         "wait_for_online": {
           "name": "Wait for online",
@@ -364,7 +364,7 @@
     },
     "refresh_now": {
       "name": "Refresh now",
-      "description": "Refreshes all Velop data immediately. Administrators only."
+      "description": "Refreshes all Linksys data immediately. Administrators only."
     },
     "rotate_secret_key": {
       "name": "Rotate encryption key",

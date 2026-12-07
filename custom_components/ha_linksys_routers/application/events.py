@@ -83,7 +83,7 @@ EVENT_TYPES: list[str] = [e.value for e in EventType]
 
 
 @dataclass(frozen=True, slots=True)
-class VelopEvent:
+class LinksysEvent:
     """One detected event."""
 
     type: EventType
@@ -157,9 +157,9 @@ class EventDetector:
         self._speed_running: bool | None = None
         self._speed_id: int | None = None
 
-    def update(self, snapshot: HubSnapshot) -> tuple[list[VelopEvent], list[str]]:
+    def update(self, snapshot: HubSnapshot) -> tuple[list[LinksysEvent], list[str]]:
         """Return detected events and serials that should be removed."""
-        events: list[VelopEvent] = []
+        events: list[LinksysEvent] = []
         self._wan_events(snapshot, events)
         self._wan_ip_events(snapshot, events)
         self._mode_events(snapshot, events)
@@ -174,23 +174,23 @@ class EventDetector:
         self._baseline = True
         return events, removed
 
-    def _wan_events(self, snapshot: HubSnapshot, events: list[VelopEvent]) -> None:
+    def _wan_events(self, snapshot: HubSnapshot, events: list[LinksysEvent]) -> None:
         connected = snapshot.wan.connected
         if connected is None:
             return
         if self._wan.observe(connected):
             kind = EventType.WAN_CONNECTED if connected else EventType.WAN_DISCONNECTED
-            events.append(VelopEvent(kind))
+            events.append(LinksysEvent(kind))
 
-    def _wan_ip_events(self, snapshot: HubSnapshot, events: list[VelopEvent]) -> None:
+    def _wan_ip_events(self, snapshot: HubSnapshot, events: list[LinksysEvent]) -> None:
         address = snapshot.wan.ip_address
         if address is None:
             return
         if self._baseline and self._wan_ip is not None and address != self._wan_ip:
-            events.append(VelopEvent(EventType.WAN_IP_CHANGED, detail=address))
+            events.append(LinksysEvent(EventType.WAN_IP_CHANGED, detail=address))
         self._wan_ip = address
 
-    def _reboot_events(self, snapshot: HubSnapshot, events: list[VelopEvent]) -> None:
+    def _reboot_events(self, snapshot: HubSnapshot, events: list[LinksysEvent]) -> None:
         """Detect a restart of the primary node from its boot time moving later."""
         boot = snapshot.stats.online_since
         if boot is None:
@@ -203,7 +203,7 @@ class EventDetector:
         ):
             primary = snapshot.primary
             events.append(
-                VelopEvent(
+                LinksysEvent(
                     EventType.NODE_REBOOTED,
                     primary.name if primary else None,
                     primary.serial if primary else None,
@@ -212,16 +212,16 @@ class EventDetector:
             )
         self._boot = boot
 
-    def _mode_events(self, snapshot: HubSnapshot, events: list[VelopEvent]) -> None:
+    def _mode_events(self, snapshot: HubSnapshot, events: list[LinksysEvent]) -> None:
         if snapshot.mode is NetworkMode.UNKNOWN:
             return
         if self._mode.observe(snapshot.mode):
             events.append(
-                VelopEvent(EventType.MODE_CHANGED, detail=snapshot.mode.value)
+                LinksysEvent(EventType.MODE_CHANGED, detail=snapshot.mode.value)
             )
 
     def _node_events(
-        self, snapshot: HubSnapshot, events: list[VelopEvent]
+        self, snapshot: HubSnapshot, events: list[LinksysEvent]
     ) -> list[str]:
         current = {n.serial: n for n in snapshot.nodes}
         for serial, node in current.items():
@@ -229,16 +229,16 @@ class EventDetector:
             tracker = self._online.setdefault(serial, _Debounced[bool](self._debounce))
             if tracker.observe(node.online):
                 kind = EventType.NODE_ONLINE if node.online else EventType.NODE_OFFLINE
-                events.append(VelopEvent(kind, node.name, serial))
+                events.append(LinksysEvent(kind, node.name, serial))
             if self._baseline and serial not in self._known:
-                events.append(VelopEvent(EventType.NODE_ADDED, node.name, serial))
+                events.append(LinksysEvent(EventType.NODE_ADDED, node.name, serial))
         self._known |= set(current)
         removed: list[str] = []
         for serial in sorted(self._known - set(current)):
             self._absent[serial] = self._absent.get(serial, 0) + 1
             if self._absent[serial] >= ABSENT_LIMIT:
                 removed.append(serial)
-                events.append(VelopEvent(EventType.NODE_REMOVED, None, serial))
+                events.append(LinksysEvent(EventType.NODE_REMOVED, None, serial))
         for serial in removed:
             self._known.discard(serial)
             self._absent.pop(serial, None)
@@ -248,7 +248,9 @@ class EventDetector:
             self._uplink.pop(serial, None)
         return removed
 
-    def _firmware_events(self, snapshot: HubSnapshot, events: list[VelopEvent]) -> None:
+    def _firmware_events(
+        self, snapshot: HubSnapshot, events: list[LinksysEvent]
+    ) -> None:
         for node in snapshot.nodes:
             status = snapshot.firmware.get(node.device_id)
             version = status.available_version if status else None
@@ -260,7 +262,7 @@ class EventDetector:
                 and node.serial in self._firmware
             ):
                 events.append(
-                    VelopEvent(
+                    LinksysEvent(
                         EventType.FIRMWARE_UPDATE_AVAILABLE,
                         node.name,
                         node.serial,
@@ -270,7 +272,7 @@ class EventDetector:
             self._firmware[node.serial] = version
 
     def _installed_events(
-        self, snapshot: HubSnapshot, events: list[VelopEvent]
+        self, snapshot: HubSnapshot, events: list[LinksysEvent]
     ) -> None:
         """Emit an event when a node reports a new installed firmware version."""
         for node in snapshot.nodes:
@@ -280,7 +282,7 @@ class EventDetector:
             previous = self._installed.get(node.serial)
             if self._baseline and previous is not None and version != previous:
                 events.append(
-                    VelopEvent(
+                    LinksysEvent(
                         EventType.NODE_FIRMWARE_UPDATED,
                         node.name,
                         node.serial,
@@ -290,7 +292,7 @@ class EventDetector:
                 )
             self._installed[node.serial] = version
 
-    def _uplink_events(self, snapshot: HubSnapshot, events: list[VelopEvent]) -> None:
+    def _uplink_events(self, snapshot: HubSnapshot, events: list[LinksysEvent]) -> None:
         """Emit an event when a child node moves to another parent or link type."""
         names = {n.device_id: n.name for n in snapshot.nodes}
         for node in snapshot.nodes:
@@ -315,7 +317,7 @@ class EventDetector:
             if parent:
                 data["parent_name"] = parent
             events.append(
-                VelopEvent(
+                LinksysEvent(
                     EventType.NODE_BACKHAUL_CHANGED,
                     node.name,
                     node.serial,
@@ -323,7 +325,9 @@ class EventDetector:
                 )
             )
 
-    def _activity_events(self, snapshot: HubSnapshot, events: list[VelopEvent]) -> None:
+    def _activity_events(
+        self, snapshot: HubSnapshot, events: list[LinksysEvent]
+    ) -> None:
         """Emit start/finish events for Channel Finder and the speed check.
 
         These are not debounced: the hub states them explicitly. A run that
@@ -333,16 +337,16 @@ class EventDetector:
         if scan is not None:
             if self._baseline and self._scan_running is not None:
                 if scan and not self._scan_running:
-                    events.append(VelopEvent(EventType.CHANNEL_SCAN_STARTED))
+                    events.append(LinksysEvent(EventType.CHANNEL_SCAN_STARTED))
                 elif self._scan_running and not scan:
-                    events.append(VelopEvent(EventType.CHANNEL_SCAN_COMPLETED))
+                    events.append(LinksysEvent(EventType.CHANNEL_SCAN_COMPLETED))
             self._scan_running = scan
         speed = snapshot.speed_test
         if speed is None:
             return
         known = self._baseline and self._speed_running is not None
         if known and speed.running and not self._speed_running:
-            events.append(VelopEvent(EventType.SPEED_TEST_STARTED))
+            events.append(LinksysEvent(EventType.SPEED_TEST_STARTED))
         latest = speed.latest
         if latest is not None:
             fresh = latest.result_id is not None and latest.result_id != self._speed_id
@@ -352,7 +356,7 @@ class EventDetector:
                 self._speed_id = latest.result_id
         self._speed_running = speed.running
 
-    def _client_events(self, snapshot: HubSnapshot, events: list[VelopEvent]) -> None:
+    def _client_events(self, snapshot: HubSnapshot, events: list[LinksysEvent]) -> None:
         """Emit joined/left per node; a roam is a leave on one and a join on another.
 
         Only the router reports clients, so bridge mode (or an unknown mode)
@@ -385,7 +389,7 @@ class EventDetector:
         node_device_id: str | None,
         mac: str,
         name: str,
-        events: list[VelopEvent],
+        events: list[LinksysEvent],
     ) -> None:
         previous = tracker.confirmed
         if not tracker.observe(node_device_id):
@@ -397,7 +401,7 @@ class EventDetector:
             label = self._labels.get(device_id) if device_id else None
             if label is not None:
                 events.append(
-                    VelopEvent(
+                    LinksysEvent(
                         kind,
                         label[0],
                         label[1],
@@ -407,9 +411,9 @@ class EventDetector:
                 )
 
 
-def _speed_finished(result: SpeedTestResult) -> VelopEvent:
+def _speed_finished(result: SpeedTestResult) -> LinksysEvent:
     if not result.success:
-        return VelopEvent(EventType.SPEED_TEST_FAILED, detail=result.exit_code)
+        return LinksysEvent(EventType.SPEED_TEST_FAILED, detail=result.exit_code)
     data: dict[str, float | int | str] = {}
     if result.download_mbps is not None:
         data["download_mbps"] = result.download_mbps
@@ -417,4 +421,4 @@ def _speed_finished(result: SpeedTestResult) -> VelopEvent:
         data["upload_mbps"] = result.upload_mbps
     if result.latency_ms is not None:
         data["latency_ms"] = result.latency_ms
-    return VelopEvent(EventType.SPEED_TEST_COMPLETED, data=data)
+    return LinksysEvent(EventType.SPEED_TEST_COMPLETED, data=data)

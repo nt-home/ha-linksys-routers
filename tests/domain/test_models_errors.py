@@ -87,7 +87,7 @@ def test_enums() -> None:
 
 
 def test_error_hierarchy() -> None:
-    """Errors derive from VelopError with expected relationships."""
+    """Errors derive from LinksysError with expected relationships."""
     assert issubclass(errors.ConnectionTimeoutError, errors.CannotConnectError)
     assert issubclass(errors.HostNotFoundError, errors.CannotConnectError)
     assert issubclass(errors.UnknownActionError, errors.JnapResultError)
@@ -100,7 +100,7 @@ def test_error_hierarchy() -> None:
         errors.NotPrimaryNodeError,
         errors.InvalidHostError,
     ):
-        assert issubclass(cls, errors.VelopError)
+        assert issubclass(cls, errors.LinksysError)
 
 
 def test_jnap_result_error_stores_result() -> None:

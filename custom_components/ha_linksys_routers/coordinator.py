@@ -22,7 +22,7 @@ from .application.events import (
     NODE_SCOPED_EVENT_TYPES,
     EventDetector,
     EventType,
-    VelopEvent,
+    LinksysEvent,
     stable_online_since,
 )
 from .application.issues import sync_certificate_changed_issue
@@ -52,10 +52,10 @@ from .domain.errors import (
     CertificateMismatchError,
     HostNotFoundError,
     InvalidAuthError,
+    LinksysError,
     NotPrimaryNodeError,
     OperationInProgressError,
     UnknownActionError,
-    VelopError,
 )
 from .domain.models import (
     HubIdentity,
@@ -77,10 +77,10 @@ _LOGGER = logging.getLogger(__name__)
 
 _ROLE_LABEL = {NodeRole.PRIMARY: "primary node", NodeRole.CHILD: "child node"}
 
-type VelopConfigEntry = ConfigEntry[VelopCoordinator]
+type LinksysConfigEntry = ConfigEntry[LinksysCoordinator]
 
 
-def failure_translation(exc: VelopError) -> dict[str, Any]:
+def failure_translation(exc: LinksysError) -> dict[str, Any]:
     """Return the translated message arguments for a failed connection.
 
     The cause travels in the message, which Home Assistant logs once when the
@@ -101,15 +101,15 @@ def _user_of(context: Context | None) -> str | None:
     return context.user_id if context else None
 
 
-class VelopCoordinator(DataUpdateCoordinator[HubSnapshot]):
+class LinksysCoordinator(DataUpdateCoordinator[HubSnapshot]):
     """Refresh the hub on a fast cadence, with slow data on its own cadence."""
 
-    config_entry: VelopConfigEntry
+    config_entry: LinksysConfigEntry
 
     def __init__(
         self,
         hass: HomeAssistant,
-        entry: VelopConfigEntry,
+        entry: LinksysConfigEntry,
         client: HubPort,
         identity: HubIdentity,
     ) -> None:
@@ -134,7 +134,7 @@ class VelopCoordinator(DataUpdateCoordinator[HubSnapshot]):
         self._detector = EventDetector(
             track_clients=bool(entry.options.get(OPT_CLIENT_EVENTS, False))
         )
-        self._event_listeners: list[Callable[[VelopEvent], None]] = []
+        self._event_listeners: list[Callable[[LinksysEvent], None]] = []
         self._reboot_at: dict[str, float] = {}
         self._mode_reload = False
         self._active_until = 0.0
@@ -143,7 +143,7 @@ class VelopCoordinator(DataUpdateCoordinator[HubSnapshot]):
 
     @callback
     def async_subscribe_events(
-        self, listener: Callable[[VelopEvent], None]
+        self, listener: Callable[[LinksysEvent], None]
     ) -> Callable[[], None]:
         """Register an event listener and return its unsubscribe function."""
         self._event_listeners.append(listener)
@@ -160,13 +160,13 @@ class VelopCoordinator(DataUpdateCoordinator[HubSnapshot]):
             slow = await self._async_slow()
         except InvalidAuthError as exc:
             audit("authentication", "failure", self.config_entry.entry_id)
-            self._fire(VelopEvent(EventType.AUTHENTICATION_FAILED))
+            self._fire(LinksysEvent(EventType.AUTHENTICATION_FAILED))
             raise ConfigEntryAuthFailed(
                 translation_domain=DOMAIN, translation_key="invalid_auth"
             ) from exc
         except AccountLockedError as exc:
             audit("authentication", "locked", self.config_entry.entry_id)
-            self._fire(VelopEvent(EventType.AUTHENTICATION_FAILED))
+            self._fire(LinksysEvent(EventType.AUTHENTICATION_FAILED))
             ir.async_create_issue(
                 self.hass,
                 DOMAIN,
@@ -202,7 +202,7 @@ class VelopCoordinator(DataUpdateCoordinator[HubSnapshot]):
                 return self.data
             self._register_failure()
             raise UpdateFailed(**failure_translation(exc)) from exc
-        except VelopError as exc:
+        except LinksysError as exc:
             self._register_failure()
             raise UpdateFailed(**failure_translation(exc)) from exc
         ir.async_delete_issue(
@@ -336,7 +336,7 @@ class VelopCoordinator(DataUpdateCoordinator[HubSnapshot]):
             if stale is not None:
                 registry.async_update_device(stale.id, remove_config_entry_id=entry_id)
 
-    def _fire(self, event: VelopEvent, context: Context | None = None) -> None:
+    def _fire(self, event: LinksysEvent, context: Context | None = None) -> None:
         payload: dict[str, float | int | str] = {"type": event.type.value}
         if event.node_name:
             payload["node_name"] = event.node_name
@@ -356,7 +356,7 @@ class VelopCoordinator(DataUpdateCoordinator[HubSnapshot]):
         for listener in list(self._event_listeners):
             listener(event)
 
-    def _device_id_for(self, event: VelopEvent) -> str | None:
+    def _device_id_for(self, event: LinksysEvent) -> str | None:
         """Return the device an event belongs to: its node, else the hub.
 
         This is what puts an entry on the right device's Activity card.
@@ -407,7 +407,7 @@ class VelopCoordinator(DataUpdateCoordinator[HubSnapshot]):
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="invalid_auth"
             ) from exc
-        except VelopError as exc:
+        except LinksysError as exc:
             audit("reboot", "failure", entry_id, user_id)
             self._reboot_at.pop(serial, None)
             raise HomeAssistantError(
@@ -416,7 +416,7 @@ class VelopCoordinator(DataUpdateCoordinator[HubSnapshot]):
         audit("reboot", "success", entry_id, user_id)
         _LOGGER.info("Reboot requested for %s", node.name)
         self._fire(
-            VelopEvent(EventType.NODE_REBOOT_REQUESTED, node.name, node.serial),
+            LinksysEvent(EventType.NODE_REBOOT_REQUESTED, node.name, node.serial),
             context,
         )
         if wait_timeout is not None:
@@ -514,7 +514,7 @@ class VelopCoordinator(DataUpdateCoordinator[HubSnapshot]):
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="not_supported"
             ) from exc
-        except VelopError as exc:
+        except LinksysError as exc:
             audit(name, "failure", entry_id, user_id)
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="start_failed"

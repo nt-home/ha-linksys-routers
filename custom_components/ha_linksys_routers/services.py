@@ -27,7 +27,7 @@ from .domain.errors import SecretUnavailableError
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant, ServiceCall
 
-    from .coordinator import VelopConfigEntry, VelopCoordinator
+    from .coordinator import LinksysConfigEntry, LinksysCoordinator
 
 ATTR_DEVICE_ID = "device_id"
 ATTR_WAIT = "wait_for_online"
@@ -46,8 +46,8 @@ _REBOOT_SCHEMA = probatio.Schema(
 )
 
 
-def _loaded_coordinators(hass: HomeAssistant) -> list[VelopCoordinator]:
-    entries: list[VelopConfigEntry] = hass.config_entries.async_loaded_entries(DOMAIN)
+def _loaded_coordinators(hass: HomeAssistant) -> list[LinksysCoordinator]:
+    entries: list[LinksysConfigEntry] = hass.config_entries.async_loaded_entries(DOMAIN)
     return [e.runtime_data for e in entries]
 
 
@@ -55,7 +55,7 @@ async def _async_reboot_node(call: ServiceCall) -> None:
     hass = call.hass
     registry = dr.async_get(hass)
     coordinators = _loaded_coordinators(hass)
-    targets: list[tuple[VelopCoordinator, str]] = []
+    targets: list[tuple[LinksysCoordinator, str]] = []
     for device_id in call.data[ATTR_DEVICE_ID]:
         device = registry.async_get(device_id)
         serial = next(

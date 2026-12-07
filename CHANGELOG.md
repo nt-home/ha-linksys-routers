@@ -4,6 +4,14 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-07
+
+### Changed
+
+- Replaced the remaining "Velop" integration name with "Linksys" or "Linksys Routers" in user-facing text: setup and options forms, error messages, action descriptions, repair title, logbook entries, default hub and node names, README and SECURITY
+- Renamed the `Velop*` classes to `Linksys*` and the `velop_client` module to `linksys_client`, with matching test changes
+- Reworded the README, `pyproject.toml` and product requirements descriptions to cover Linksys routers, starting with the Velop MX-series
+
 ## [2.0.0] - 2026-12-07
 
 ### Changed
@@ -324,7 +332,8 @@ First stable release.
 - `reboot_node` and `refresh_now` actions, redacted diagnostics, repair issue for locked admin accounts.
 - Emulated JNAP router test harness (router mode, bridge mode, self-signed HTTPS, failure modes).
 
-[Unreleased]: https://github.com/nt-home/ha-linksys-routers/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/nt-home/ha-linksys-routers/compare/v2.0.1...HEAD
+[2.0.1]: https://github.com/nt-home/ha-linksys-routers/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/nt-home/ha-linksys-routers/compare/v1.6.1...v2.0.0
 [1.6.1]: https://github.com/nt-home/ha-linksys-routers/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/nt-home/ha-linksys-routers/compare/v1.5.0...v1.6.0

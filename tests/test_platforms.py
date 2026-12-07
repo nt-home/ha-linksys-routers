@@ -20,7 +20,7 @@ from custom_components.ha_linksys_routers.const import (
     OPT_TRACK_ALL,
     OPT_TRACKED_CLIENTS,
 )
-from custom_components.ha_linksys_routers.coordinator import VelopCoordinator
+from custom_components.ha_linksys_routers.coordinator import LinksysCoordinator
 from custom_components.ha_linksys_routers.domain.errors import (
     HostNotFoundError,
     InvalidAuthError,
@@ -36,7 +36,7 @@ from tests.emulator.server import (
 )
 
 
-async def _setup(hass: HomeAssistant, entry: MockConfigEntry) -> VelopCoordinator:
+async def _setup(hass: HomeAssistant, entry: MockConfigEntry) -> LinksysCoordinator:
     if hass.config_entries.async_get_entry(entry.entry_id) is None:
         entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -56,7 +56,7 @@ def _capture(hass: HomeAssistant) -> list[Event]:
 
 
 async def _refresh(
-    hass: HomeAssistant, coordinator: VelopCoordinator, n: int = 1
+    hass: HomeAssistant, coordinator: LinksysCoordinator, n: int = 1
 ) -> None:
     for _ in range(n):
         await coordinator.async_refresh()
@@ -553,7 +553,7 @@ async def test_tracker_consider_home_window(
 ) -> None:
     """A departed client stays home inside the window, then goes away."""
     from custom_components.ha_linksys_routers.device_tracker import (  # noqa: PLC0415
-        VelopTracker,
+        LinksysTracker,
     )
 
     mock_entry.add_to_hass(hass)
@@ -565,7 +565,7 @@ async def test_tracker_consider_home_window(
     emulator.devices[3]["connections"] = []
     await _refresh(hass, coordinator, 2)
     assert hass.states.get("device_tracker.client_1").state == "not_home"
-    entity = VelopTracker.__new__(VelopTracker)
+    entity = LinksysTracker.__new__(LinksysTracker)
     entity._last_seen = None
     entity._mac = "zz"
     entity._consider_home = 10
@@ -685,7 +685,7 @@ async def test_client_events_not_created_in_bridge_mode(
 async def test_node_client_count_follows_refresh_interval(
     hass: HomeAssistant, mock_entry: MockConfigEntry, emulator: Emulator
 ) -> None:
-    """Per-node client counts update on every refresh, at the Velop options rate."""
+    """Per-node client counts update on every refresh, at the Linksys options rate."""
     mock_entry.add_to_hass(hass)
     hass.config_entries.async_update_entry(mock_entry, options={OPT_FAST_INTERVAL: 45})
     coordinator = await _setup(hass, mock_entry)

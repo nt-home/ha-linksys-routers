@@ -91,7 +91,7 @@ async def _entry(
         data=data,
         minor_version=CONFIG_ENTRY_MINOR_VERSION,
         unique_id=PRIMARY_SERIAL,
-        title="Velop MX2000 5678",
+        title="Linksys MX2000 5678",
     )
     entry.add_to_hass(hass)
     return entry
@@ -473,8 +473,8 @@ async def test_runtime_mismatch_raises_the_issue_and_recovery_clears_it(
     coordinator = entry.runtime_data
     issue = f"{ISSUE_CERTIFICATE_CHANGED}_{entry.entry_id}"
     with patch(
-        "custom_components.ha_linksys_routers.infrastructure.velop_client."
-        "VelopClient.async_fetch_fast",
+        "custom_components.ha_linksys_routers.infrastructure.linksys_client."
+        "LinksysClient.async_fetch_fast",
         AsyncMock(side_effect=CertificateMismatchError("changed")),
     ):
         await coordinator.async_refresh()

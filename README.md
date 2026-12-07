@@ -1,8 +1,8 @@
 # HA Linksys Routers
 
-![Language](https://img.shields.io/badge/language-Python-blue) ![Version](https://img.shields.io/badge/version-2.0.0-informational) ![License](https://img.shields.io/badge/license-MIT-green) ![Build](https://img.shields.io/github/actions/workflow/status/nt-home/ha-linksys-routers/ci.yml)
+![Language](https://img.shields.io/badge/language-Python-blue) ![Version](https://img.shields.io/badge/version-2.0.1-informational) ![License](https://img.shields.io/badge/license-MIT-green) ![Build](https://img.shields.io/github/actions/workflow/status/nt-home/ha-linksys-routers/ci.yml)
 
-Local control of a Linksys Velop MX-series mesh (built for the MX2000 / Atlas 6, compatible with other MX models) over the JNAP HTTP API. No cloud. Not affiliated with Linksys.
+Local control of Linksys routers, starting with the Velop MX-series mesh (built for the MX2000 / Atlas 6, compatible with other MX models; other Linksys families such as the MR-series are planned) over the JNAP HTTP API. No cloud. Not affiliated with Linksys.
 
 ## Table of Contents
 
@@ -29,8 +29,8 @@ Local control of a Linksys Velop MX-series mesh (built for the MX2000 / Atlas 6,
 - One request at a time is sent to the router, and the setup check gives up after 30 seconds, so a slow router is never hit by overlapping logins.
 - All mesh nodes (primary and children) are added; the hub device has the child nodes linked underneath it.
 - Works in router and bridge mode (the hub-wide client total, client events and device trackers exist only in router mode).
-- Reconfigure, re-authenticate and tune options: node names, areas, included nodes, refresh intervals, client join and leave events, presence tracking. The **Velop options** form lists the **Mesh nodes** card first, then **Refresh**, then **Clients**.
-- Per-node **Network clients** count, refreshed on the **Status refresh** interval from the **Velop options**. In router mode it counts every client once, on the node it is connected to. In bridge mode the router does not say which node a wired client uses, so it counts only the Wi-Fi clients of each node (read from the router's per-node wireless connections).
+- Reconfigure, re-authenticate and tune options: node names, areas, included nodes, refresh intervals, client join and leave events, presence tracking. The **Linksys options** form lists the **Mesh nodes** card first, then **Refresh**, then **Clients**.
+- Per-node **Network clients** count, refreshed on the **Status refresh** interval from the **Linksys options**. In router mode it counts every client once, on the node it is connected to. In bridge mode the router does not say which node a wired client uses, so it counts only the Wi-Fi clients of each node (read from the router's per-node wireless connections).
 - Optional **client joined / client left** events for each mesh node, for use in automations (off by default).
 - **Find channels** button: starts the router's own Channel Finder (automatic channel selection) over JNAP, the same action the Linksys app uses. The scan can briefly interrupt Wi-Fi and took about 5 to 6 minutes on an MX2000, so start it when that is acceptable.
 - **Check speed** button: runs the router's built-in internet speed check (the app's **Speed Check**) and shows the finished result as diagnostic sensors.
@@ -48,14 +48,14 @@ Local control of a Linksys Velop MX-series mesh (built for the MX2000 / Atlas 6,
 - Entity names set their order on the device page, which sorts by name: **Firmware** and **Firmware version** first, then operating information (**Internet**, **Mesh ...**), then addresses and results (**Network ...**, **Speed check ...**, where **Speed check bandwidth download** and **Speed check bandwidth upload** sit side by side), and controls last (**Check speed**, **Find channels**, **Reboot**).
 - Two refresh tiers: fast (default 60 s: WAN, nodes, backhaul, clients) and slow (default 30 min: firmware, statistics), with back-off while the router is unreachable.
 
-| Platform         | Entities                                                                                                                                                                                                                                                                                                                                                                                                          |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Platform         | Entities                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `sensor`         | Availability (every node), Internet status, WAN IP address (disabled), mesh operating mode, firmware version, mesh nodes, network clients (router mode); per node: network clients (Wi-Fi only in bridge mode), IPv4 and IPv6 address, mesh backhaul type/speed, signal (disabled), mesh parent node; mesh CPU and memory load (disabled); hub diagnostics: online since, speed check bandwidth download, bandwidth upload, ping, last run and result (disabled) |
-| `binary_sensor`  | Internet (hub), connectivity (each child node); hub diagnostics: mesh channel scan running, speed check running                                                                                                                                                                                                                                                                                                   |
-| `button`         | Reboot (hub and each child node); Find channels and Check speed (hub)                                                                                                                                                                                                                                                                                                                                             |
-| `update`         | Firmware status per node (read-only)                                                                                                                                                                                                                                                                                                                                                                              |
-| `event`          | Hub events (including channel scan and speed check); per node client activity when client events are enabled (see API Reference)                                                                                                                                                                                                                                                                                  |
-| `device_tracker` | Only for clients you select in the options (or all, disabled by default)                                                                                                                                                                                                                                                                                                                                          |
+| `binary_sensor`  | Internet (hub), connectivity (each child node); hub diagnostics: mesh channel scan running, speed check running                                                                                                                                                                                                                                                                                                                                                  |
+| `button`         | Reboot (hub and each child node); Find channels and Check speed (hub)                                                                                                                                                                                                                                                                                                                                                                                            |
+| `update`         | Firmware status per node (read-only)                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `event`          | Hub events (including channel scan and speed check); per node client activity when client events are enabled (see API Reference)                                                                                                                                                                                                                                                                                                                                 |
+| `device_tracker` | Only for clients you select in the options (or all, disabled by default)                                                                                                                                                                                                                                                                                                                                                                                         |
 
 ## Prerequisites
 
@@ -88,7 +88,7 @@ Add the integration from **Settings → Devices & services**. Configuration file
 - The host, port and password are encrypted in the config entry; the keys are a separate private file, `.storage/ha_linksys_routers.key`. If that file is lost, Home Assistant asks for the password again. The file is deleted when the last hub is removed. Anyone who can read your whole `.storage` folder or a full backup can read both files, so protect disk and backups. See [SECURITY.md](SECURITY.md).
 - Host names such as `localhost`, `127.1` or `*.localhost`, and loopback, link-local, multicast and reserved addresses, are refused. The fallback node reboot contacts only a private IP address reported by the router.
 - Client names, MACs and IPs are not exposed unless you enable presence tracking or client join and leave events; diagnostics are redacted.
-- In **Velop options**, open the **Clients** card and switch on **Client join and leave events**. The integration reloads and each node gets a **Network client activity** event entity. In bridge mode the router reports no clients, so none is created.
+- In **Linksys options**, open the **Clients** card and switch on **Client join and leave events**. The integration reloads and each node gets a **Network client activity** event entity. In bridge mode the router reports no clients, so none is created.
 
 ## API Reference
 
@@ -100,7 +100,7 @@ Home Assistant actions, all for Home Assistant administrators only: `ha_linksys_
 
 Both restart a node through the same command, with the same 60 s repeat guard and the same **node_reboot_requested** event. Use:
 
-- **Linksys Velop: Reboot node** (action) in automations and scripts. It reboots several nodes in one step and is the only one that can wait for the nodes to come back (**Wait for online**).
+- **HA Linksys Routers: Reboot node** (action) in automations and scripts. It reboots several nodes in one step and is the only one that can wait for the nodes to come back (**Wait for online**).
 - **Press button** on the node's **Reboot** entity for a dashboard button or a single node you pick by entity. It returns as soon as the router accepts the command and cannot wait. Like the action, it works only for administrators.
 
 Rebooting the primary node restarts the whole mesh.
@@ -111,7 +111,7 @@ This works without extra helpers. The action waits until each node was seen offl
 
 ```yaml
 automation:
-  - alias: Weekly Velop reboot
+  - alias: Weekly Linksys reboot
     triggers:
       - trigger: time
         at: "00:00:00"
@@ -134,7 +134,7 @@ automation:
         state: online
       - action: notify.notify
         data:
-          message: Velop nodes are back online after the weekly reboot
+          message: Linksys nodes are back online after the weekly reboot
 ```
 
 Choose the nodes in the action's **Node** field in the editor; the ids above are placeholders. To notify on failure as well, add a second step after the action with `condition: not` on the check above.
@@ -153,13 +153,13 @@ The same **Network events** entity and bus event also fire the router activity e
 | `speed_test_completed`   | A speed check finishes with a result                   | `download_mbps`, `upload_mbps`, `latency_ms` |
 | `speed_test_failed`      | A speed check ends without a result                    | `detail` (the router's exit code)            |
 
-| Event type       | When                                                                             | Extra fields                                         |
-| ---------------- | -------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| `node_rebooted`  | The primary node restarted (its boot time moved later, seen on the slow refresh) | `node_name`, `node_serial`, `detail` (new boot time) |
-| `wan_ip_changed` | The WAN (or bridge) IP address changed                                           | `detail` (the new address)                           |
-| `node_reboot_requested` | A reboot was requested from a button or the `reboot_node` action          | `node_name`, `node_serial`                           |
-| `node_backhaul_changed` | A child node moved to another parent or link type (seen on two refreshes) | `node_name`, `node_serial`, `connection_type`, `parent_name` |
-| `node_firmware_updated` | A node reports a new installed firmware version                           | `node_name`, `node_serial`, `detail` (new version), `previous_version` |
+| Event type              | When                                                                             | Extra fields                                                           |
+| ----------------------- | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `node_rebooted`         | The primary node restarted (its boot time moved later, seen on the slow refresh) | `node_name`, `node_serial`, `detail` (new boot time)                   |
+| `wan_ip_changed`        | The WAN (or bridge) IP address changed                                           | `detail` (the new address)                                             |
+| `node_reboot_requested` | A reboot was requested from a button or the `reboot_node` action                 | `node_name`, `node_serial`                                             |
+| `node_backhaul_changed` | A child node moved to another parent or link type (seen on two refreshes)        | `node_name`, `node_serial`, `connection_type`, `parent_name`           |
+| `node_firmware_updated` | A node reports a new installed firmware version                                  | `node_name`, `node_serial`, `detail` (new version), `previous_version` |
 
 The bus event's `device_id` is the device the event concerns: the node for node events and client events, the hub for router-wide events. The logbook (Activity card) lists the bus events by that `device_id`.
 
@@ -169,7 +169,7 @@ Example: notify with the result of every speed check:
 
 ```yaml
 automation:
-  - alias: Report Velop speed check
+  - alias: Report Linksys speed check
     triggers:
       - trigger: state
         entity_id: event.living_room_events
@@ -189,7 +189,7 @@ Example: notify when the router restarts:
 
 ```yaml
 automation:
-  - alias: Velop restarted
+  - alias: Linksys restarted
     triggers:
       - trigger: state
         entity_id: event.living_room_events
@@ -206,7 +206,7 @@ Example: run a speed check every night at 03:00:
 
 ```yaml
 automation:
-  - alias: Nightly Velop speed check
+  - alias: Nightly Linksys speed check
     triggers:
       - trigger: time
         at: "03:00:00"
@@ -239,7 +239,7 @@ Example: reboot the hub when the internet has been down for 5 minutes, at most e
 
 ```yaml
 automation:
-  - alias: Reboot Velop after prolonged WAN loss
+  - alias: Reboot Linksys router after prolonged WAN loss
     triggers:
       - trigger: state
         entity_id: binary_sensor.living_room_internet

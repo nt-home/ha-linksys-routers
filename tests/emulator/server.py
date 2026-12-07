@@ -1,4 +1,4 @@
-"""Emulated Velop JNAP endpoint used by integration and end-to-end tests."""
+"""Emulated Linksys JNAP endpoint used by integration and end-to-end tests."""
 
 from __future__ import annotations
 
@@ -373,7 +373,7 @@ def _self_signed_context() -> ssl.SSLContext:
     from cryptography.x509.oid import NameOID  # noqa: PLC0415
 
     key = ec.generate_private_key(ec.SECP256R1())
-    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "velop.invalid")])
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "linksys.invalid")])
     now = datetime.datetime.now(datetime.UTC)
     cert = (
         x509.CertificateBuilder()

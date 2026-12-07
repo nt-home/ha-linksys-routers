@@ -30,7 +30,7 @@ async def async_probe_hub(client: HubPort) -> OnboardingResult:
     setup form open for the sum of every request timeout and retry.
 
     Raises:
-        VelopError: Any domain error describing why the hub cannot be used.
+        LinksysError: Any domain error describing why the hub cannot be used.
     """
     try:
         async with asyncio.timeout(PROBE_TIMEOUT_SECONDS):
@@ -51,6 +51,6 @@ async def async_pin_certificate(host: str, port: int) -> str:
     later request, starting with the authenticated probe, must see it.
 
     Raises:
-        VelopError: The host cannot be reached or does not speak TLS.
+        LinksysError: The host cannot be reached or does not speak TLS.
     """
     return await async_fetch_fingerprint(host, port)

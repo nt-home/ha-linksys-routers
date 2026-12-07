@@ -45,7 +45,7 @@ def test_identity_defaults() -> None:
     """Missing optional fields fall back to defaults."""
     ident = mapper.map_identity({"serialNumber": "S"})
     assert ident is not None
-    assert (ident.model, ident.firmware, ident.hardware) == ("Velop", "unknown", None)
+    assert (ident.model, ident.firmware, ident.hardware) == ("Linksys", "unknown", None)
     assert ident.manufacturer == "Linksys"
     assert ident.services == frozenset()
 
@@ -70,7 +70,7 @@ def test_identity_hostile_others(bad: Any) -> None:
         }
     )
     assert ident is not None
-    assert ident.model == "Velop"
+    assert ident.model == "Linksys"
     assert ident.firmware == "unknown"
 
 
@@ -340,9 +340,9 @@ def test_node_name_fallbacks() -> None:
         "Custom",
         "Friendly",
         "MX2000 3333",
-        "Velop 4444",
+        "Linksys 4444",
     ]
-    assert nodes[3].model == "Velop"
+    assert nodes[3].model == "Linksys"
 
 
 def test_mac_sources() -> None:

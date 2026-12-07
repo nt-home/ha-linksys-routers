@@ -74,10 +74,10 @@ from .domain.errors import (
     HostNotFoundError,
     InvalidAuthError,
     InvalidHostError,
+    LinksysError,
     NotPrimaryNodeError,
     SecretUnavailableError,
     UnsupportedDeviceError,
-    VelopError,
 )
 from .domain.models import ConnectionSettings, Node, NodeRole
 from .domain.validation import validate_host, validate_port
@@ -87,7 +87,7 @@ if TYPE_CHECKING:
 
     from homeassistant.core import HomeAssistant
 
-    from .coordinator import VelopConfigEntry
+    from .coordinator import LinksysConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -146,7 +146,7 @@ def _target_changed(new: dict[str, Any], old: ConnectionSettings | None) -> bool
         return True  # the stored target cannot be read, so it cannot be kept
     try:
         host = validate_host(str(new.get(CONF_HOST, "")))
-    except VelopError:
+    except LinksysError:
         return False  # the probe reports the invalid host
     raw_port = new.get(CONF_PORT)
     port = None if raw_port in (None, "") else int(raw_port)
@@ -167,7 +167,7 @@ async def _stored_settings(
         return None
 
 
-def _error_key(exc: VelopError) -> str:
+def _error_key(exc: LinksysError) -> str:
     """Translate a domain error into a form error key."""
     if isinstance(exc, ConnectionTimeoutError):
         return "timeout"
@@ -183,7 +183,9 @@ def _error_key(exc: VelopError) -> str:
     if isinstance(exc, AccountLockedError):
         return "account_locked"
     if isinstance(exc, UnsupportedDeviceError):
-        _LOGGER.warning("The address did not answer like a Velop: %s", exc or "n/a")
+        _LOGGER.warning(
+            "The address did not answer like a Linksys router: %s", exc or "n/a"
+        )
         return "unsupported_device"
     if isinstance(exc, NotPrimaryNodeError):
         return "not_primary_node"
@@ -224,8 +226,8 @@ def _node_label(node: Node) -> str:
     return f"{node.name} ({node.model} {node.serial[-4:]})"
 
 
-class VelopConfigFlow(ConfigFlow, domain=DOMAIN):
-    """Guided setup of one Velop hub."""
+class LinksysConfigFlow(ConfigFlow, domain=DOMAIN):
+    """Guided setup of one Linksys hub."""
 
     VERSION = 1
     MINOR_VERSION = CONFIG_ENTRY_MINOR_VERSION
@@ -300,7 +302,7 @@ class VelopConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             try:
                 self._probe = await self._async_probe(user_input)
-            except VelopError as exc:
+            except LinksysError as exc:
                 audit("setup", "rejected")
                 errors["base"] = _error_key(exc)
                 if isinstance(exc, InvalidHostError):
@@ -313,7 +315,7 @@ class VelopConfigFlow(ConfigFlow, domain=DOMAIN):
                 identity = self._probe.identity
                 self._audit_new_settings("setup")
                 return self.async_create_entry(
-                    title=f"Velop {identity.model} {identity.serial[-4:]}",
+                    title=f"Linksys {identity.model} {identity.serial[-4:]}",
                     data=self._data,
                 )
         return self.async_show_form(
@@ -346,7 +348,7 @@ class VelopConfigFlow(ConfigFlow, domain=DOMAIN):
                 result = await self._async_probe(merged)
             except _PasswordRequiredError:
                 pass
-            except VelopError as exc:
+            except LinksysError as exc:
                 audit("reconfiguration", "rejected", entry.entry_id)
                 errors["base"] = _error_key(exc)
                 if isinstance(exc, InvalidHostError):
@@ -416,7 +418,7 @@ class VelopConfigFlow(ConfigFlow, domain=DOMAIN):
             }
             try:
                 result = await self._async_probe(merged)
-            except VelopError as exc:
+            except LinksysError as exc:
                 audit("reauthentication", "rejected", entry.entry_id)
                 errors["base"] = _error_key(exc)
             else:
@@ -434,15 +436,15 @@ class VelopConfigFlow(ConfigFlow, domain=DOMAIN):
 
     @staticmethod
     @callback
-    def async_get_options_flow(config_entry: ConfigEntry) -> VelopOptionsFlow:
+    def async_get_options_flow(config_entry: ConfigEntry) -> LinksysOptionsFlow:
         """Return the options flow."""
-        return VelopOptionsFlow()
+        return LinksysOptionsFlow()
 
 
-class VelopOptionsFlow(OptionsFlowWithReload):
+class LinksysOptionsFlow(OptionsFlowWithReload):
     """Intervals, node inclusion, areas and presence tracking."""
 
-    config_entry: VelopConfigEntry
+    config_entry: LinksysConfigEntry
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None

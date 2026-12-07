@@ -36,8 +36,10 @@ from custom_components.ha_linksys_routers.infrastructure.cipher import (
     PasswordCipher,
     generate_key,
 )
+from custom_components.ha_linksys_routers.infrastructure.linksys_client import (
+    LinksysClient,
+)
 from custom_components.ha_linksys_routers.infrastructure.transport import JnapTransport
-from custom_components.ha_linksys_routers.infrastructure.velop_client import VelopClient
 from tests.emulator.server import PASSWORD, Emulator
 
 pytestmark = [pytest.mark.security, pytest.mark.usefixtures("socket_enabled")]
@@ -500,7 +502,7 @@ async def test_a_failed_request_releases_the_lock(emulator: Emulator) -> None:
 async def test_probe_is_bounded(emulator: Emulator) -> None:
     emulator.delay = 0.2
     async with aiohttp.ClientSession() as session:
-        client = VelopClient(
+        client = LinksysClient(
             JnapTransport(
                 session, "127.0.0.1", emulator.port, use_ssl=False, password=PASSWORD
             )
@@ -564,11 +566,11 @@ def test_only_weak_connections_are_audited_when_saved(
     caplog: pytest.LogCaptureFixture, use_ssl: bool, verify: bool, expected: list[str]
 ) -> None:
     from custom_components.ha_linksys_routers.config_flow import (  # noqa: PLC0415
-        VelopConfigFlow,
+        LinksysConfigFlow,
     )
 
     caplog.set_level(logging.INFO, logger=AUDIT)
-    flow = VelopConfigFlow()
+    flow = LinksysConfigFlow()
     flow._data = {CONF_USE_SSL: use_ssl, CONF_VERIFY_SSL: verify}  # noqa: SLF001
     flow._audit_new_settings("x")  # noqa: SLF001
     assert [

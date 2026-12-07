@@ -6,8 +6,8 @@ from typing import TYPE_CHECKING
 
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
+from ..infrastructure.linksys_client import LinksysClient
 from ..infrastructure.transport import JnapTransport
-from ..infrastructure.velop_client import VelopClient
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -41,4 +41,4 @@ def create_client(
         password=password,
         fingerprint=None if verify_ssl else fingerprint,
     )
-    return VelopClient(transport)
+    return LinksysClient(transport)

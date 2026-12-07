@@ -1,4 +1,4 @@
-"""Linksys Velop: local JNAP control of MX-series mesh Wi-Fi."""
+"""HA Linksys Routers: local JNAP control of Linksys routers."""
 
 from __future__ import annotations
 
@@ -31,14 +31,14 @@ from .const import (
     ROUTER_ONLY_KEYS,
     SENSITIVE_KEYS,
 )
-from .coordinator import VelopConfigEntry, VelopCoordinator, failure_translation
+from .coordinator import LinksysConfigEntry, LinksysCoordinator, failure_translation
 from .domain.errors import (
     AccountLockedError,
     CertificateMismatchError,
     InvalidAuthError,
+    LinksysError,
     NotPrimaryNodeError,
     SecretUnavailableError,
-    VelopError,
 )
 from .domain.models import NetworkMode
 from .infrastructure.cipher import is_encrypted
@@ -60,7 +60,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     return True
 
 
-async def async_migrate_entry(hass: HomeAssistant, entry: VelopConfigEntry) -> bool:
+async def async_migrate_entry(hass: HomeAssistant, entry: LinksysConfigEntry) -> bool:
     """Migrate 1.1 -> 1.3: encrypt the password, host and port; add verify_ssl."""
     if entry.version > 1:
         return False
@@ -77,7 +77,7 @@ async def async_migrate_entry(hass: HomeAssistant, entry: VelopConfigEntry) -> b
     return True
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: VelopConfigEntry) -> bool:
+async def async_setup_entry(hass: HomeAssistant, entry: LinksysConfigEntry) -> bool:
     """Set up a hub from a config entry."""
     try:
         # A key older than a year is replaced before any password is read.
@@ -120,14 +120,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: VelopConfigEntry) -> boo
         raise ConfigEntryNotReady(
             translation_domain=DOMAIN, translation_key="not_primary_node"
         ) from exc
-    except VelopError as exc:
+    except LinksysError as exc:
         raise ConfigEntryNotReady(**failure_translation(exc)) from exc
     if identity.serial != entry.unique_id:
         raise ConfigEntryNotReady(
             translation_domain=DOMAIN, translation_key="wrong_hub"
         )
 
-    coordinator = VelopCoordinator(hass, entry, client, identity)
+    coordinator = LinksysCoordinator(hass, entry, client, identity)
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
     sync_connection_issues(hass, entry)
@@ -142,7 +142,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: VelopConfigEntry) -> boo
     return True
 
 
-def _prune_router_only_entities(hass: HomeAssistant, entry: VelopConfigEntry) -> None:
+def _prune_router_only_entities(hass: HomeAssistant, entry: LinksysConfigEntry) -> None:
     """Remove client entities left over from router mode."""
     registry = er.async_get(hass)
     for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
@@ -151,7 +151,9 @@ def _prune_router_only_entities(hass: HomeAssistant, entry: VelopConfigEntry) ->
             registry.async_remove(entity.entity_id)
 
 
-def _prune_client_event_entities(hass: HomeAssistant, entry: VelopConfigEntry) -> None:
+def _prune_client_event_entities(
+    hass: HomeAssistant, entry: LinksysConfigEntry
+) -> None:
     """Remove per-node client event entities once the option is switched off."""
     registry = er.async_get(hass)
     for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
@@ -159,19 +161,19 @@ def _prune_client_event_entities(hass: HomeAssistant, entry: VelopConfigEntry) -
             registry.async_remove(entity.entity_id)
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: VelopConfigEntry) -> bool:
+async def async_unload_entry(hass: HomeAssistant, entry: LinksysConfigEntry) -> bool:
     """Unload a hub; coordinator listeners are removed with the platforms."""
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 
-async def async_remove_entry(hass: HomeAssistant, entry: VelopConfigEntry) -> None:
+async def async_remove_entry(hass: HomeAssistant, entry: LinksysConfigEntry) -> None:
     """Destroy the encryption key when the last hub is removed."""
     if not hass.config_entries.async_entries(DOMAIN):
         await async_remove_key(hass)
 
 
 async def async_remove_config_entry_device(
-    hass: HomeAssistant, entry: VelopConfigEntry, device_entry: DeviceEntry
+    hass: HomeAssistant, entry: LinksysConfigEntry, device_entry: DeviceEntry
 ) -> bool:
     """Refuse to remove devices that are still present on the mesh."""
     serials = {n.serial for n in entry.runtime_data.data.nodes}

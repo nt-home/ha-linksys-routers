@@ -23,7 +23,7 @@ from homeassistant.helpers import entity_registry as er
 
 from .const import DOMAIN
 from .domain.models import NetworkMode, NodeRole
-from .entity import VelopEntity, async_add_node_entities
+from .entity import LinksysEntity, async_add_node_entities
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -34,14 +34,14 @@ if TYPE_CHECKING:
     from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
     from homeassistant.helpers.typing import StateType
 
-    from .coordinator import VelopConfigEntry, VelopCoordinator
+    from .coordinator import LinksysConfigEntry, LinksysCoordinator
     from .domain.models import HubSnapshot, Node
 
 PARALLEL_UPDATES = 0
 
 
 @dataclass(frozen=True, kw_only=True)
-class VelopSensorDescription(SensorEntityDescription):
+class LinksysSensorDescription(SensorEntityDescription):
     """Sensor description with a value function over node and snapshot."""
 
     value_fn: Callable[[Node, HubSnapshot], StateType | datetime]
@@ -80,22 +80,22 @@ def _wan_state(_node: Node, snap: HubSnapshot) -> str | None:
     return status if status in WAN_STATES else "other"
 
 
-HUB_SENSORS: tuple[VelopSensorDescription, ...] = (
-    VelopSensorDescription(
+HUB_SENSORS: tuple[LinksysSensorDescription, ...] = (
+    LinksysSensorDescription(
         key="wan_status",
         translation_key="wan_status",
         device_class=SensorDeviceClass.ENUM,
         options=list(WAN_STATES),
         value_fn=_wan_state,
     ),
-    VelopSensorDescription(
+    LinksysSensorDescription(
         key="wan_ip",
         translation_key="wan_ip",
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
         value_fn=lambda _n, s: s.wan.ip_address,
     ),
-    VelopSensorDescription(
+    LinksysSensorDescription(
         key="operating_mode",
         translation_key="operating_mode",
         device_class=SensorDeviceClass.ENUM,
@@ -103,27 +103,27 @@ HUB_SENSORS: tuple[VelopSensorDescription, ...] = (
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda _n, s: s.mode.value,
     ),
-    VelopSensorDescription(
+    LinksysSensorDescription(
         key="firmware_version",
         translation_key="firmware_version",
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda n, _s: n.firmware,
     ),
-    VelopSensorDescription(
+    LinksysSensorDescription(
         key="mesh_node_count",
         translation_key="mesh_node_count",
         entity_category=EntityCategory.DIAGNOSTIC,
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda _n, s: len(s.nodes),
     ),
-    VelopSensorDescription(
+    LinksysSensorDescription(
         key="clients_total",
         translation_key="clients_total",
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda _n, s: sum(1 for c in s.clients if c.connected),
         exists_fn=lambda _n, s: s.mode is NetworkMode.ROUTER,
     ),
-    VelopSensorDescription(
+    LinksysSensorDescription(
         key="online_since",
         translation_key="online_since",
         device_class=SensorDeviceClass.TIMESTAMP,
@@ -131,7 +131,7 @@ HUB_SENSORS: tuple[VelopSensorDescription, ...] = (
         value_fn=lambda _n, s: s.stats.online_since,
         exists_fn=lambda _n, s: s.stats.online_since is not None,
     ),
-    VelopSensorDescription(
+    LinksysSensorDescription(
         key="cpu_load",
         translation_key="cpu_load",
         native_unit_of_measurement=PERCENTAGE,
@@ -141,7 +141,7 @@ HUB_SENSORS: tuple[VelopSensorDescription, ...] = (
         value_fn=lambda _n, s: s.stats.cpu_load,
         exists_fn=lambda _n, s: s.stats.cpu_load is not None,
     ),
-    VelopSensorDescription(
+    LinksysSensorDescription(
         key="memory_load",
         translation_key="memory_load",
         native_unit_of_measurement=PERCENTAGE,
@@ -176,8 +176,8 @@ def _has_speed_test(_n: Node, snap: HubSnapshot) -> bool:
     return snap.speed_test is not None
 
 
-SPEED_TEST_SENSORS: tuple[VelopSensorDescription, ...] = (
-    VelopSensorDescription(
+SPEED_TEST_SENSORS: tuple[LinksysSensorDescription, ...] = (
+    LinksysSensorDescription(
         key="speed_test_download",
         translation_key="speed_test_download",
         device_class=SensorDeviceClass.DATA_RATE,
@@ -188,7 +188,7 @@ SPEED_TEST_SENSORS: tuple[VelopSensorDescription, ...] = (
         value_fn=_speed_attr("download_mbps"),
         exists_fn=_has_speed_test,
     ),
-    VelopSensorDescription(
+    LinksysSensorDescription(
         key="speed_test_upload",
         translation_key="speed_test_upload",
         device_class=SensorDeviceClass.DATA_RATE,
@@ -199,7 +199,7 @@ SPEED_TEST_SENSORS: tuple[VelopSensorDescription, ...] = (
         value_fn=_speed_attr("upload_mbps"),
         exists_fn=_has_speed_test,
     ),
-    VelopSensorDescription(
+    LinksysSensorDescription(
         key="speed_test_latency",
         translation_key="speed_test_latency",
         device_class=SensorDeviceClass.DURATION,
@@ -209,7 +209,7 @@ SPEED_TEST_SENSORS: tuple[VelopSensorDescription, ...] = (
         value_fn=_speed_attr("latency_ms"),
         exists_fn=_has_speed_test,
     ),
-    VelopSensorDescription(
+    LinksysSensorDescription(
         key="speed_test_last_run",
         translation_key="speed_test_last_run",
         device_class=SensorDeviceClass.TIMESTAMP,
@@ -217,7 +217,7 @@ SPEED_TEST_SENSORS: tuple[VelopSensorDescription, ...] = (
         value_fn=_speed_attr("timestamp"),
         exists_fn=_has_speed_test,
     ),
-    VelopSensorDescription(
+    LinksysSensorDescription(
         key="speed_test_result",
         translation_key="speed_test_result",
         entity_category=EntityCategory.DIAGNOSTIC,
@@ -227,21 +227,21 @@ SPEED_TEST_SENSORS: tuple[VelopSensorDescription, ...] = (
     ),
 )
 
-NODE_SENSORS: tuple[VelopSensorDescription, ...] = (
-    VelopSensorDescription(
+NODE_SENSORS: tuple[LinksysSensorDescription, ...] = (
+    LinksysSensorDescription(
         key="client_count",
         translation_key="client_count",
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda n, _s: n.client_count,
     ),
-    VelopSensorDescription(
+    LinksysSensorDescription(
         key="parent_node",
         translation_key="parent_node",
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=_parent_name,
         exists_fn=lambda n, _s: n.role is NodeRole.CHILD,
     ),
-    VelopSensorDescription(
+    LinksysSensorDescription(
         key="backhaul_type",
         translation_key="backhaul_type",
         entity_category=EntityCategory.DIAGNOSTIC,
@@ -250,7 +250,7 @@ NODE_SENSORS: tuple[VelopSensorDescription, ...] = (
         ),
         exists_fn=lambda n, _s: n.role is NodeRole.CHILD,
     ),
-    VelopSensorDescription(
+    LinksysSensorDescription(
         key="backhaul_speed",
         translation_key="backhaul_speed",
         device_class=SensorDeviceClass.DATA_RATE,
@@ -260,7 +260,7 @@ NODE_SENSORS: tuple[VelopSensorDescription, ...] = (
         value_fn=lambda n, _s: n.backhaul.speed_mbps if n.backhaul else None,
         exists_fn=lambda n, _s: n.role is NodeRole.CHILD,
     ),
-    VelopSensorDescription(
+    LinksysSensorDescription(
         key="signal_strength",
         translation_key="signal_strength",
         device_class=SensorDeviceClass.SIGNAL_STRENGTH,
@@ -271,13 +271,13 @@ NODE_SENSORS: tuple[VelopSensorDescription, ...] = (
         value_fn=lambda n, _s: n.backhaul.signal_dbm if n.backhaul else None,
         exists_fn=lambda n, _s: n.role is NodeRole.CHILD,
     ),
-    VelopSensorDescription(
+    LinksysSensorDescription(
         key="ipv4_address",
         translation_key="ipv4_address",
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda n, _s: n.ip_address,
     ),
-    VelopSensorDescription(
+    LinksysSensorDescription(
         key="ipv6_address",
         translation_key="ipv6_address",
         entity_category=EntityCategory.DIAGNOSTIC,
@@ -287,16 +287,16 @@ NODE_SENSORS: tuple[VelopSensorDescription, ...] = (
 )
 
 
-class VelopSensor(VelopEntity, SensorEntity):
+class LinksysSensor(LinksysEntity, SensorEntity):
     """A sensor reading one value from the snapshot."""
 
-    entity_description: VelopSensorDescription
+    entity_description: LinksysSensorDescription
 
     def __init__(
         self,
-        coordinator: VelopCoordinator,
+        coordinator: LinksysCoordinator,
         serial: str,
-        description: VelopSensorDescription,
+        description: LinksysSensorDescription,
     ) -> None:
         """Create the sensor."""
         super().__init__(coordinator, serial, description.key)
@@ -311,7 +311,7 @@ class VelopSensor(VelopEntity, SensorEntity):
         return self.entity_description.value_fn(node, self.snapshot)
 
 
-class VelopNodeStatusSensor(VelopEntity, SensorEntity):
+class LinksysNodeStatusSensor(LinksysEntity, SensorEntity):
     """Whether a mesh node is switched on and reachable, as online or offline.
 
     It does not depend on the internet connection. The primary node is online
@@ -323,7 +323,7 @@ class VelopNodeStatusSensor(VelopEntity, SensorEntity):
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = list(NODE_STATES)
 
-    def __init__(self, coordinator: VelopCoordinator, serial: str) -> None:
+    def __init__(self, coordinator: LinksysCoordinator, serial: str) -> None:
         """Create the sensor."""
         super().__init__(coordinator, serial, "node_status")
 
@@ -344,7 +344,7 @@ class VelopNodeStatusSensor(VelopEntity, SensorEntity):
         return "online" if self.coordinator.node_reachable(node.serial) else "offline"
 
 
-def _remove_legacy_entities(coordinator: VelopCoordinator, node: Node) -> None:
+def _remove_legacy_entities(coordinator: LinksysCoordinator, node: Node) -> None:
     """Drop the combined IP address sensor that the IPv4 and IPv6 sensors replace."""
     registry = er.async_get(coordinator.hass)
     entity_id = registry.async_get_entity_id(
@@ -354,16 +354,16 @@ def _remove_legacy_entities(coordinator: VelopCoordinator, node: Node) -> None:
         registry.async_remove(entity_id)
 
 
-def _factory(coordinator: VelopCoordinator, node: Node) -> list[Entity]:
+def _factory(coordinator: LinksysCoordinator, node: Node) -> list[Entity]:
     _remove_legacy_entities(coordinator, node)
     descriptions = list(NODE_SENSORS)
     if node.role is NodeRole.PRIMARY:
         descriptions = [*HUB_SENSORS, *SPEED_TEST_SENSORS, *descriptions]
     snap = coordinator.data
     return [
-        VelopNodeStatusSensor(coordinator, node.serial),
+        LinksysNodeStatusSensor(coordinator, node.serial),
         *(
-            VelopSensor(coordinator, node.serial, d)
+            LinksysSensor(coordinator, node.serial, d)
             for d in descriptions
             if d.exists_fn(node, snap)
         ),
@@ -372,7 +372,7 @@ def _factory(coordinator: VelopCoordinator, node: Node) -> list[Entity]:
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: VelopConfigEntry,
+    entry: LinksysConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up sensors for every node."""

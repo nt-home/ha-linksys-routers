@@ -17,7 +17,7 @@ from .const import (
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
-    from .coordinator import VelopConfigEntry
+    from .coordinator import LinksysConfigEntry
     from .domain.models import HubSnapshot
 
 TO_REDACT = {
@@ -48,7 +48,7 @@ def _speed_summary(snapshot: HubSnapshot) -> dict[str, Any] | None:
 
 
 async def async_get_config_entry_diagnostics(
-    hass: HomeAssistant, entry: VelopConfigEntry
+    hass: HomeAssistant, entry: LinksysConfigEntry
 ) -> dict[str, Any]:
     """Return counts and capabilities without identifying data."""
     snapshot = entry.runtime_data.data

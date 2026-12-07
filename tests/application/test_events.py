@@ -13,7 +13,7 @@ from custom_components.ha_linksys_routers.application.events import (
     HUB_EVENT_TYPES,
     EventDetector,
     EventType,
-    VelopEvent,
+    LinksysEvent,
     _Debounced,
     stable_online_since,
 )
@@ -66,16 +66,16 @@ def snap(
     )
 
 
-def feed(det: EventDetector, *snaps: HubSnapshot) -> list[VelopEvent]:
+def feed(det: EventDetector, *snaps: HubSnapshot) -> list[LinksysEvent]:
     """Feed snapshots and collect all events."""
-    out: list[VelopEvent] = []
+    out: list[LinksysEvent] = []
     for s in snaps:
         events, _ = det.update(s)
         out += events
     return out
 
 
-def types(events: list[VelopEvent]) -> list[EventType]:
+def types(events: list[LinksysEvent]) -> list[EventType]:
     """Event types only."""
     return [e.type for e in events]
 
@@ -147,7 +147,7 @@ def test_mode_changed() -> None:
     feed(det, snap(mode=NetworkMode.ROUTER))
     assert feed(det, snap(mode=NetworkMode.BRIDGE)) == []
     events = feed(det, snap(mode=NetworkMode.BRIDGE))
-    assert events == [VelopEvent(EventType.MODE_CHANGED, detail="bridge")]
+    assert events == [LinksysEvent(EventType.MODE_CHANGED, detail="bridge")]
 
 
 def test_mode_unknown_ignored() -> None:
@@ -164,7 +164,7 @@ def test_node_offline_online() -> None:
     feed(det, snap((node("A", name="Bedroom"),)))
     assert feed(det, snap((node("A", online=False, name="Bedroom"),))) == []
     events = feed(det, snap((node("A", online=False, name="Bedroom"),)))
-    assert events == [VelopEvent(EventType.NODE_OFFLINE, "Bedroom", "A")]
+    assert events == [LinksysEvent(EventType.NODE_OFFLINE, "Bedroom", "A")]
     feed(det, snap((node("A"),)))
     assert types(feed(det, snap((node("A"),)))) == [EventType.NODE_ONLINE]
 
@@ -174,7 +174,7 @@ def test_node_added_after_baseline_only() -> None:
     det = EventDetector()
     assert feed(det, snap((node("A"),))) == []
     events = feed(det, snap((node("A"), node("B", name="New"))))
-    assert events == [VelopEvent(EventType.NODE_ADDED, "New", "B")]
+    assert events == [LinksysEvent(EventType.NODE_ADDED, "New", "B")]
     assert feed(det, snap((node("A"), node("B")))) == []
 
 
@@ -187,7 +187,7 @@ def test_node_removed_after_three_absences() -> None:
         assert events == [] and removed == []
     events, removed = det.update(snap((node("A"),)))
     assert removed == ["B"]
-    assert events == [VelopEvent(EventType.NODE_REMOVED, None, "B")]
+    assert events == [LinksysEvent(EventType.NODE_REMOVED, None, "B")]
     events, removed = det.update(snap((node("A"),)))
     assert events == [] and removed == []
 
@@ -212,7 +212,7 @@ def test_removed_node_readded_fires_node_added() -> None:
     feed(det, snap((node("A"), node("B"))))
     feed(det, *[snap((node("A"),))] * ABSENT_LIMIT)
     events = feed(det, snap((node("A"), node("B", name="Back"))))
-    assert events == [VelopEvent(EventType.NODE_ADDED, "Back", "B")]
+    assert events == [LinksysEvent(EventType.NODE_ADDED, "Back", "B")]
 
 
 def test_multiple_removed_sorted() -> None:
@@ -232,7 +232,7 @@ def test_firmware_update_available() -> None:
     feed(det, snap((n,)))
     events = feed(det, snap((n,), firmware={"id-A": "2.0"}))
     assert events == [
-        VelopEvent(EventType.FIRMWARE_UPDATE_AVAILABLE, "Hall", "A", "2.0")
+        LinksysEvent(EventType.FIRMWARE_UPDATE_AVAILABLE, "Hall", "A", "2.0")
     ]
     assert feed(det, snap((n,), firmware={"id-A": "2.0"})) == []
     events = feed(det, snap((n,), firmware={"id-A": "2.1"}))
@@ -333,7 +333,7 @@ def test_client_joined_after_baseline_is_debounced() -> None:
     assert first == []
     events = feed(det, client_snap(client("m1", "A", "Phone")))
     assert events == [
-        VelopEvent(
+        LinksysEvent(
             EventType.CLIENT_JOINED, "A", "A", client_name="Phone", client_mac="m1"
         )
     ]

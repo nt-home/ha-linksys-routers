@@ -17,7 +17,7 @@ from pytest_homeassistant.common import MockConfigEntry
 from pytest_homeassistant.components.recorder.common import async_wait_recording_done
 
 from custom_components.ha_linksys_routers.const import DOMAIN, EVENT_BUS_NAME
-from custom_components.ha_linksys_routers.coordinator import VelopCoordinator
+from custom_components.ha_linksys_routers.coordinator import LinksysCoordinator
 from custom_components.ha_linksys_routers.logbook import MAX_TEXT, describe
 from tests.emulator.server import PRIMARY_SERIAL, Emulator, node_device
 
@@ -38,7 +38,7 @@ def auto_enable_custom_integrations() -> None:
     """
 
 
-async def _setup(hass: HomeAssistant, entry: MockConfigEntry) -> VelopCoordinator:
+async def _setup(hass: HomeAssistant, entry: MockConfigEntry) -> LinksysCoordinator:
     # The frontend package is not needed to read Activity data, so the panel
     # registration is the only part of that dependency that is stubbed out.
     hass.config.components.add("frontend")
@@ -51,7 +51,7 @@ async def _setup(hass: HomeAssistant, entry: MockConfigEntry) -> VelopCoordinato
 
 
 async def _refresh(
-    hass: HomeAssistant, coordinator: VelopCoordinator, n: int = 1
+    hass: HomeAssistant, coordinator: LinksysCoordinator, n: int = 1
 ) -> None:
     for _ in range(n):
         await coordinator.async_refresh()
@@ -105,8 +105,8 @@ async def test_hub_activity_lists_wan_events(
     emulator.wan_status = "Connected"
     await _refresh(hass, coordinator, 2)
     messages = _messages(await _entries(hass, ws_client, mock_entry, PRIMARY_SERIAL))
-    assert "Linksys Velop internet connection lost" in messages
-    assert "Linksys Velop internet connection restored" in messages
+    assert "Linksys Routers internet connection lost" in messages
+    assert "Linksys Routers internet connection restored" in messages
 
 
 async def test_child_activity_lists_its_own_events(
@@ -173,16 +173,16 @@ async def test_reboot_request_is_audited(
 @pytest.mark.parametrize(
     ("data", "expected"),
     [
-        ({"type": "wan_disconnected"}, "Linksys Velop internet connection lost"),
+        ({"type": "wan_disconnected"}, "Linksys Routers internet connection lost"),
         (
             {"type": "wan_ip_changed", "detail": "203.0.113.9"},
-            "Linksys Velop WAN IP address changed",
+            "Linksys Routers WAN IP address changed",
         ),
         ({"type": "node_offline", "node_name": "Den"}, "Den went offline"),
         ({"type": "node_removed", "node_serial": "SER1"}, "SER1 left the mesh"),
         (
             {"type": "mode_changed", "detail": "bridge"},
-            "Linksys Velop operating mode changed to bridge",
+            "Linksys Routers operating mode changed to bridge",
         ),
         (
             {"type": "firmware_update_available", "node_name": "Den", "detail": "2.0"},
@@ -222,23 +222,23 @@ async def test_reboot_request_is_audited(
                 "latency_ms": 7.2,
             },
             (
-                "Linksys Velop speed check completed: "
+                "Linksys Routers speed check completed: "
                 "94.5 Mbit/s down, 11 Mbit/s up, 7.2 ms latency"
             ),
         ),
-        ({"type": "speed_test_completed"}, "Linksys Velop speed check completed"),
+        ({"type": "speed_test_completed"}, "Linksys Routers speed check completed"),
         (
             {"type": "speed_test_failed", "detail": "Timeout"},
-            "Linksys Velop speed check failed (Timeout)",
+            "Linksys Routers speed check failed (Timeout)",
         ),
-        ({"type": "speed_test_failed"}, "Linksys Velop speed check failed"),
+        ({"type": "speed_test_failed"}, "Linksys Routers speed check failed"),
         (
             {"type": "authentication_failed"},
-            "Linksys Velop sign-in to the router failed",
+            "Linksys Routers sign-in to the router failed",
         ),
-        ({"type": "channel_scan_started"}, "Linksys Velop channel scan started"),
-        ({}, "Linksys Velop"),
-        ({"type": "from_the_future"}, "Linksys Velop from_the_future"),
+        ({"type": "channel_scan_started"}, "Linksys Routers channel scan started"),
+        ({}, "Linksys Routers"),
+        ({"type": "from_the_future"}, "Linksys Routers from_the_future"),
     ],
 )
 def test_describe_messages(data: dict[str, Any], expected: str) -> None:

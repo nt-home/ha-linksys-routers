@@ -76,5 +76,5 @@ def mock_entry(entry_data: dict[str, object]) -> MockConfigEntry:
         data=entry_data,
         minor_version=CONFIG_ENTRY_MINOR_VERSION,
         unique_id=PRIMARY_SERIAL,
-        title="Velop MX2000 5678",
+        title="Linksys MX2000 5678",
     )

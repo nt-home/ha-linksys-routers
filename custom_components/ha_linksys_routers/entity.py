@@ -12,7 +12,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .application.audit import audit
 from .application.events import EventType
 from .const import DOMAIN
-from .coordinator import VelopCoordinator
+from .coordinator import LinksysCoordinator
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -20,17 +20,17 @@ if TYPE_CHECKING:
     from homeassistant.helpers.entity import Entity
     from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-    from .application.events import VelopEvent
-    from .coordinator import VelopConfigEntry
+    from .application.events import LinksysEvent
+    from .coordinator import LinksysConfigEntry
     from .domain.models import HubSnapshot, Node
 
 
-class VelopEntity(CoordinatorEntity[VelopCoordinator]):
+class LinksysEntity(CoordinatorEntity[LinksysCoordinator]):
     """Base entity bound to one mesh node (the hub is the primary node)."""
 
     _attr_has_entity_name = True
 
-    def __init__(self, coordinator: VelopCoordinator, serial: str, key: str) -> None:
+    def __init__(self, coordinator: LinksysCoordinator, serial: str, key: str) -> None:
         """Create the entity for a node serial and entity key."""
         super().__init__(coordinator)
         self._serial = serial
@@ -75,9 +75,9 @@ class VelopEntity(CoordinatorEntity[VelopCoordinator]):
 
 @callback
 def async_add_node_entities(
-    entry: VelopConfigEntry,
+    entry: LinksysConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
-    factory: Callable[[VelopCoordinator, Node], list[Entity]],
+    factory: Callable[[LinksysCoordinator, Node], list[Entity]],
 ) -> None:
     """Create entities for current nodes and for nodes that appear later."""
     coordinator = entry.runtime_data
@@ -92,7 +92,7 @@ def async_add_node_entities(
         async_add_entities([e for n in new for e in factory(coordinator, n)])
 
     @callback
-    def _forget(event: VelopEvent) -> None:
+    def _forget(event: LinksysEvent) -> None:
         # A removed node loses its entities, so a node that returns needs new ones.
         if event.type is EventType.NODE_REMOVED and event.node_serial:
             known.discard(event.node_serial)

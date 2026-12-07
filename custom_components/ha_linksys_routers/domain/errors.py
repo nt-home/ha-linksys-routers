@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 
-class VelopError(Exception):
+class LinksysError(Exception):
     """Base class for every error raised by this integration."""
 
 
-class CannotConnectError(VelopError):
+class CannotConnectError(LinksysError):
     """The hub could not be reached or answered with unusable data."""
 
 
@@ -19,19 +19,19 @@ class HostNotFoundError(CannotConnectError):
     """The host name could not be resolved (Home Assistant's DNS failed)."""
 
 
-class UnsupportedDeviceError(VelopError):
+class UnsupportedDeviceError(LinksysError):
     """The endpoint is reachable but does not speak JNAP."""
 
 
-class InvalidAuthError(VelopError):
+class InvalidAuthError(LinksysError):
     """The hub rejected the admin credentials."""
 
 
-class AccountLockedError(VelopError):
+class AccountLockedError(LinksysError):
     """The hub locked or delayed admin authentication attempts."""
 
 
-class JnapResultError(VelopError):
+class JnapResultError(LinksysError):
     """The hub returned a non-OK JNAP result for an action."""
 
     def __init__(self, result: str) -> None:
@@ -44,15 +44,15 @@ class UnknownActionError(JnapResultError):
     """The firmware does not implement the requested JNAP action."""
 
 
-class NotPrimaryNodeError(VelopError):
+class NotPrimaryNodeError(LinksysError):
     """The endpoint is a child node, not the primary node."""
 
 
-class InvalidHostError(VelopError):
+class InvalidHostError(LinksysError):
     """The supplied host is not an acceptable hub address."""
 
 
-class SecretUnavailableError(VelopError):
+class SecretUnavailableError(LinksysError):
     """The stored admin password cannot be decrypted (missing or wrong key)."""
 
 
@@ -60,5 +60,5 @@ class OperationInProgressError(JnapResultError):
     """The hub is already running the requested operation."""
 
 
-class CertificateMismatchError(VelopError):
+class CertificateMismatchError(LinksysError):
     """The router presented a certificate other than the pinned one."""

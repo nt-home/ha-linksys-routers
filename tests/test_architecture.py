@@ -75,4 +75,4 @@ def test_application_never_imports_presentation_or_infrastructure_adapters() -> 
             assert module not in presentation, f"{path.name} imports {module}"
             if path.name != "factory.py":  # the composition root builds adapters
                 assert not module.startswith(f"{PACKAGE}.infrastructure.transport")
-                assert not module.startswith(f"{PACKAGE}.infrastructure.velop_client")
+                assert not module.startswith(f"{PACKAGE}.infrastructure.linksys_client")

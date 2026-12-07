@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 
     from homeassistant.core import Event, HomeAssistant
 
-HUB_LABEL = "Linksys Velop"
+HUB_LABEL = "Linksys Routers"
 MAX_TEXT = 64
 
 # Fixed sentences; the device name comes first, so each reads "<name> <message>".

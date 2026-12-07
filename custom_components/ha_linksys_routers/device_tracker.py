@@ -16,19 +16,19 @@ from .const import (
     OPT_TRACK_ALL,
     OPT_TRACKED_CLIENTS,
 )
-from .coordinator import VelopCoordinator
+from .coordinator import LinksysCoordinator
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-    from .coordinator import VelopConfigEntry
+    from .coordinator import LinksysConfigEntry
     from .domain.models import Client
 
 PARALLEL_UPDATES = 0
 
 
-class VelopTracker(CoordinatorEntity[VelopCoordinator], ScannerEntity):
+class LinksysTracker(CoordinatorEntity[LinksysCoordinator], ScannerEntity):
     """Presence of one network client, from live connection state."""
 
     _attr_has_entity_name = True
@@ -36,7 +36,7 @@ class VelopTracker(CoordinatorEntity[VelopCoordinator], ScannerEntity):
 
     def __init__(
         self,
-        coordinator: VelopCoordinator,
+        coordinator: LinksysCoordinator,
         client: Client,
         consider_home: int,
         *,
@@ -96,7 +96,7 @@ class VelopTracker(CoordinatorEntity[VelopCoordinator], ScannerEntity):
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: VelopConfigEntry,
+    entry: LinksysConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Create trackers for selected clients (or all when opted in)."""
@@ -118,7 +118,7 @@ async def async_setup_entry(
         known.update(c.mac for c in new)
         async_add_entities(
             [
-                VelopTracker(
+                LinksysTracker(
                     coordinator,
                     c,
                     consider,

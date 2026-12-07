@@ -7,25 +7,25 @@ from typing import TYPE_CHECKING
 from homeassistant.components.button import ButtonDeviceClass, ButtonEntity
 
 from .domain.models import NodeRole
-from .entity import VelopEntity, async_add_node_entities
+from .entity import LinksysEntity, async_add_node_entities
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers.entity import Entity
     from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-    from .coordinator import VelopConfigEntry, VelopCoordinator
+    from .coordinator import LinksysConfigEntry, LinksysCoordinator
     from .domain.models import Node
 
 PARALLEL_UPDATES = 1
 
 
-class VelopRebootButton(VelopEntity, ButtonEntity):
+class LinksysRebootButton(LinksysEntity, ButtonEntity):
     """Reboot one node."""
 
     _attr_device_class = ButtonDeviceClass.RESTART
 
-    def __init__(self, coordinator: VelopCoordinator, serial: str) -> None:
+    def __init__(self, coordinator: LinksysCoordinator, serial: str) -> None:
         """Create the button."""
         super().__init__(coordinator, serial, "reboot")
 
@@ -35,10 +35,10 @@ class VelopRebootButton(VelopEntity, ButtonEntity):
         await self.coordinator.async_reboot_node(self._serial, self._context)
 
 
-class VelopChannelScanButton(VelopEntity, ButtonEntity):
+class LinksysChannelScanButton(LinksysEntity, ButtonEntity):
     """Start Channel Finder (scan Wi-Fi channels) on the mesh."""
 
-    def __init__(self, coordinator: VelopCoordinator, serial: str) -> None:
+    def __init__(self, coordinator: LinksysCoordinator, serial: str) -> None:
         """Create the button."""
         super().__init__(coordinator, serial, "channel_scan")
 
@@ -48,10 +48,10 @@ class VelopChannelScanButton(VelopEntity, ButtonEntity):
         await self.coordinator.async_start_channel_scan(self._context)
 
 
-class VelopSpeedTestButton(VelopEntity, ButtonEntity):
+class LinksysSpeedTestButton(LinksysEntity, ButtonEntity):
     """Start a manual speed check from the hub."""
 
-    def __init__(self, coordinator: VelopCoordinator, serial: str) -> None:
+    def __init__(self, coordinator: LinksysCoordinator, serial: str) -> None:
         """Create the button."""
         super().__init__(coordinator, serial, "speed_test")
 
@@ -61,20 +61,20 @@ class VelopSpeedTestButton(VelopEntity, ButtonEntity):
         await self.coordinator.async_start_speed_test(self._context)
 
 
-def _factory(coordinator: VelopCoordinator, node: Node) -> list[Entity]:
-    entities: list[Entity] = [VelopRebootButton(coordinator, node.serial)]
+def _factory(coordinator: LinksysCoordinator, node: Node) -> list[Entity]:
+    entities: list[Entity] = [LinksysRebootButton(coordinator, node.serial)]
     if node.role is NodeRole.PRIMARY:
         snap = coordinator.data
         if snap.channel_scan_running is not None:
-            entities.append(VelopChannelScanButton(coordinator, node.serial))
+            entities.append(LinksysChannelScanButton(coordinator, node.serial))
         if snap.speed_test is not None:
-            entities.append(VelopSpeedTestButton(coordinator, node.serial))
+            entities.append(LinksysSpeedTestButton(coordinator, node.serial))
     return entities
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: VelopConfigEntry,
+    entry: LinksysConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up reboot buttons for every node."""
