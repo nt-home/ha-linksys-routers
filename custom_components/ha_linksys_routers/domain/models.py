@@ -141,7 +141,7 @@ class SystemStats:
 
 
 # Link states of an Ethernet port, as the enum options of its sensor.
-LINK_STATES = ("no_link", "10mbps", "100mbps", "1gbps", "2.5gbps", "5gbps", "10gbps")
+LINK_STATES = ("no_link", "10mbps", "100mbps", "1gbps", "2_5gbps", "5gbps", "10gbps")
 LINK_OTHER = "other"
 
 

@@ -349,7 +349,7 @@
           "10mbps": "10 Mbps",
           "100mbps": "100 Mbps",
           "1gbps": "1 Gbps",
-          "2.5gbps": "2.5 Gbps",
+          "2_5gbps": "2.5 Gbps",
           "5gbps": "5 Gbps",
           "10gbps": "10 Gbps",
           "other": "Other"
@@ -362,7 +362,7 @@
           "10mbps": "10 Mbps",
           "100mbps": "100 Mbps",
           "1gbps": "1 Gbps",
-          "2.5gbps": "2.5 Gbps",
+          "2_5gbps": "2.5 Gbps",
           "5gbps": "5 Gbps",
           "10gbps": "10 Gbps",
           "other": "Other"

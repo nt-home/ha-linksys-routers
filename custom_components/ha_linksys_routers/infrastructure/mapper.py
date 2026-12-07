@@ -436,7 +436,8 @@ def _link(value: object) -> str | None:
     text = _str(value)
     if text is None:
         return None
-    key = text.lower().replace(" ", "")
+    # The state is a translation key, which cannot contain a dot (2.5Gbps).
+    key = text.lower().replace(" ", "").replace(".", "_")
     if key == "none":
         return "no_link"
     return key if key in LINK_STATES else LINK_OTHER

@@ -28,7 +28,7 @@ def test_ports_normalise_spacing_case_and_unknown_words() -> None:
     ports = mapper.map_ethernet_ports(
         {"wanPortConnection": "2.5 GBPS", "lanPortConnections": ["warp", 7, None]}
     )
-    assert ports == EthernetPorts(wan="2.5gbps", lan=("other", "other", "other"))
+    assert ports == EthernetPorts(wan="2_5gbps", lan=("other", "other", "other"))
 
 
 @pytest.mark.parametrize(
@@ -55,3 +55,23 @@ def test_flag_accepts_only_booleans(value: Any, expected: bool | None) -> None:
     """A setting flag is a real boolean or unknown."""
     assert mapper.map_flag({"isUPnPEnabled": value}, "isUPnPEnabled") is expected
     assert mapper.map_flag({}, "isUPnPEnabled") is None
+
+
+def test_link_states_are_valid_translation_keys() -> None:
+    """Every state is a translation key hassfest accepts and has a label."""
+    import json  # noqa: PLC0415
+    import re  # noqa: PLC0415
+    from pathlib import Path  # noqa: PLC0415
+
+    from custom_components.ha_linksys_routers.domain.models import (  # noqa: PLC0415
+        LINK_OTHER,
+        LINK_STATES,
+    )
+
+    root = Path(__file__).parents[2] / "custom_components" / "ha_linksys_routers"
+    strings = json.loads((root / "strings.json").read_text(encoding="utf-8"))
+    sensor = strings["entity"]["sensor"]
+    for state in (*LINK_STATES, LINK_OTHER):
+        assert re.fullmatch(r"[a-z0-9]([a-z0-9_-]*[a-z0-9])?", state)
+        assert state in sensor["wan_port"]["state"]
+        assert state in sensor["lan_port"]["state"]
