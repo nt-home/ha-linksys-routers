@@ -200,6 +200,12 @@
       },
       "speed_test_running": {
         "name": "Speed check running"
+      },
+      "guest_network": {
+        "name": "Guest Wi-Fi"
+      },
+      "upnp": {
+        "name": "UPnP"
       }
     },
     "button": {
@@ -335,6 +341,32 @@
       },
       "ipv6_address": {
         "name": "Network IPv6 address"
+      },
+      "wan_port": {
+        "name": "WAN port link",
+        "state": {
+          "no_link": "No link",
+          "10mbps": "10 Mbps",
+          "100mbps": "100 Mbps",
+          "1gbps": "1 Gbps",
+          "2_5gbps": "2.5 Gbps",
+          "5gbps": "5 Gbps",
+          "10gbps": "10 Gbps",
+          "other": "Other"
+        }
+      },
+      "lan_port": {
+        "name": "LAN port {port} link",
+        "state": {
+          "no_link": "No link",
+          "10mbps": "10 Mbps",
+          "100mbps": "100 Mbps",
+          "1gbps": "1 Gbps",
+          "2_5gbps": "2.5 Gbps",
+          "5gbps": "5 Gbps",
+          "10gbps": "10 Gbps",
+          "other": "Other"
+        }
       }
     },
     "update": {

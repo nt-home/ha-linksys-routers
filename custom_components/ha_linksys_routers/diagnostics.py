@@ -64,6 +64,20 @@ async def async_get_config_entry_diagnostics(
         ),
         "mode": snapshot.mode.value,
         "model": snapshot.identity.model,
+        "family": snapshot.identity.family.value,
+        "ethernet_ports": (
+            None
+            if snapshot.ports is None
+            else {"wan": snapshot.ports.wan, "lan": list(snapshot.ports.lan)}
+        ),
+        "settings": (
+            None
+            if snapshot.settings is None
+            else {
+                "guest_enabled": snapshot.settings.guest_enabled,
+                "upnp_enabled": snapshot.settings.upnp_enabled,
+            }
+        ),
         "firmware": snapshot.identity.firmware,
         "advertised_services": len(snapshot.identity.services),
         "node_count": len(snapshot.nodes),

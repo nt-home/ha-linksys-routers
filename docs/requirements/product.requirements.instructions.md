@@ -2,11 +2,11 @@
 
 | Field               | Value                                                                                        |
 | ------------------- | -------------------------------------------------------------------------------------------- |
-| Document version    | 1.0.0-draft                                                                                  |
-| Date                | 2026-11-25                                                                                   |
+| Document version    | 1.1.0-draft (adds Epic E-13, MR-series support, for release 3.0.0)                           |
+| Date                | 2026-12-07                                                                                   |
 | Owner               | Repository maintainer of ha-linksys-routers                                                    |
 | Status              | Draft; deviations DEV-01 to DEV-08 accepted by the owner on 2026-11-25                       |
-| Product             | ha-linksys-routers (Home Assistant custom integration for Linksys routers, starting with the Velop MX-series) |
+| Product             | ha-linksys-routers (Home Assistant custom integration for Linksys routers, for the Velop MX-series and, from 3.0.0, the MAX-STREAM MR-series) |
 | Target platform     | Home Assistant Core 2026.11.0 and newer (live reference instance: 2026.11.3, Python 3.14.10) |
 | Evidence convention | IDs such as HA-8, LK-3, ST-14 and WS-1 are listed in Appendix B and Appendix C               |
 
@@ -510,6 +510,47 @@ Epic E-12. The product ships with an emulated JNAP router and a layered test sui
 
 For the maintainer who has no hardware for every model, the emulated router and gated pipeline will catch regressions before users see them unlike the sample that has no tests and unpinned workflows, because our approach tests every protocol failure and enforces every gate. Leading indicator: defects found after release versus before; target value: zero defects in v1.0.0 that an emulator scenario could have caught.
 
+#### Linksys Router Families
+
+This theme covers support for more than one Linksys product family inside the same integration. Version 3.0.0 adds the MAX-STREAM MR-series (first target: MR7350, AX1800) next to the Velop MX-series, using the same JNAP protocol, config flow, coordinator and entity model.
+
+##### MAX-STREAM MR-Series Support
+
+###### Description
+
+Epic E-13. The integration recognises the product family of the hub from `core/GetDeviceInfo`, adapts to what that family and firmware offer, and adds the read-only router facts that matter on an MR-series router (Ethernet port link state, guest Wi-Fi state, UPnP state). Users served: Personas A, B and C who own an MR-series router, alone or as the parent of an Intelligent Mesh. Dependencies: E-04, E-05, E-06. Out of scope: write controls for the new facts, USB storage entities (see A-13), and any action that changes the router.
+
+Evidence (all read-only, see Appendix C): a live, read-only capture from an MR7350 on firmware 1.1.7.216943 showed that it speaks the same JNAP transport as the MX-series (`/JNAP/`, `X-JNAP-Action`, `X-JNAP-Authorization`, `core/Transaction`), reports `modelNumber` `MR73` with the description "Linksys Dual-Band Mesh WiFi 6 Router", mode `Master`, and a device list whose only infrastructure device is the router itself. Linksys documents the MR7350 as a dual-band (2.4 GHz and 5 GHz) AX1800 Wi-Fi 6 router with one WAN and four LAN Gigabit ports and one USB 3.0 port that works only in parent mode, which can run alone or as the parent of a mesh [LK-24, LK-25].
+
+| Difference                | Velop MX-series (existing behaviour)                              | MAX-STREAM MR-series (this epic)                                                                 |
+| ------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Typical topology          | Several nodes (primary plus child nodes)                          | One router; child nodes optional                                                                  |
+| Radios                    | Tri-band on many models                                           | Dual-band (2.4 GHz and 5 GHz)                                                                     |
+| `GetSystemStats`          | Uptime, CPU load and memory load                                  | Uptime only; no CPU or memory load                                                                |
+| LED control               | Night-mode action on some models                                  | No night-mode action; only a switch-port LED setting                                              |
+| Scheduled reboot, storage | Not used by this integration                                      | `diagnostics/GetScheduledRebootSettings` is unknown; USB storage actions are unconfirmed (A-13)   |
+| Port link state           | Not read                                                          | `router/GetEthernetPortConnections` answers with the WAN and four LAN port link speeds            |
+| Guest Wi-Fi, UPnP         | Not read                                                          | `guestnetwork/GetGuestRadioSettings` and `routerupnp/GetUPnPSettings` answer                      |
+| Firmware status           | Node status with `availableUpdate` when one exists                | Node status carries only `lastSuccessfulCheckTime` when the router is up to date                  |
+
+- REQ-MR-01 (Must): A pure domain catalog maps the `modelNumber` of `GetDeviceInfo` to a product family (`velop_mx`, `max_stream_mr`, `unknown`) and, where known, to a marketing name (`MR73` is "MR7350 MAX-STREAM AX1800"). An unknown model that starts with `MR` is treated as `max_stream_mr` with its model number as the name; every other unknown model keeps its current behaviour. The catalog has no Home Assistant import.
+- REQ-MR-02 (Must): Setup, the node picker, reauth, reconfigure, options, reboot, events and diagnostics work unchanged for a hub that has exactly one node and no children. The hub device shows the marketing name as its model; the unique ID stays the primary node serial number, so no stored data is migrated and existing entries are unaffected.
+- REQ-MR-03 (Must): Values a family does not report stay unknown and their entities are not created: on an MR-series router the CPU load and memory load sensors do not exist, while uptime does.
+- REQ-MR-04 (Must): Ethernet port link state is read from `router/GetEthernetPortConnections` and published as one diagnostic sensor for the WAN port and one per LAN port, each showing the negotiated link speed or "no link". The number of LAN ports comes from the answer, never from a model table. The sensors exist only when the action answers `OK`, in router mode and in bridge mode.
+- REQ-MR-05 (Should): Guest Wi-Fi state (`isGuestNetworkEnabled`) and UPnP state (`isUPnPEnabled`) are published as read-only diagnostic binary sensors on the slow tier. No guest or UPnP setting is written (the switch in REQ-MON-11 stays a separate, later item).
+- REQ-MR-06 (Must): Capability gating follows REQ-TOP-05: the actions of REQ-MR-04 and REQ-MR-05 are called only when the `services` list advertises the matching service (`router/Router`, `guestnetwork/GuestNetwork`, `routerupnp/RouterUPnP`); when the list is empty or lacks the service the action is not called, and an unknown-action answer to an advertised action disables it for the life of the entry. An unsupported action never fails setup or a refresh.
+- REQ-MR-07 (Must): All new reads pass through the allow-list mapper (CI-065): unknown fields are ignored, a missing, wrongly typed or oversized value becomes unknown, and port lists are capped.
+- REQ-MR-08 (Must): No new write action is added. Existing writes (reboot, channel scan, speed check) keep their guards; none is sent by any verification against production hardware.
+- REQ-MR-09 (Must): The emulated router offers an MR7350 fixture set (bridge mode and router mode, one node, four LAN ports, uptime-only statistics) pseudonymised from the live capture; no real serial number, MAC address, IP address or name is committed (CI-068).
+- REQ-MR-10 (Must): Every change in this epic is verified against the production MR7350 with read-only JNAP access. The password is typed by the owner into the terminal prompt of the verification tool, is never passed on a command line, written to a file, logged or committed, and verification stops at the first authentication failure to avoid an admin lockout.
+- REQ-MR-11 (Must): The release is 3.0.0 (major) because the supported product scope widens from the Velop MX-series to Linksys routers, hub devices of recognised models change their registry model name, and new entities appear; entity unique IDs and stored data keep their format.
+
+> Assumption A-13: The MR7350 USB 3.0 port works in parent mode only [LK-25]; its JNAP storage actions (`nodes/storage/*`) could not be confirmed (the names tried were answered with `_ErrorUnknownAction`), so storage entities are deferred until a live capture with a drive attached names the actions.
+
+###### Business Outcome Hypothesis
+
+For owners of a MAX-STREAM MR-series router who want the same monitoring as Velop owners, the family-aware client with port, guest and UPnP facts will give a correct hub on the first attempt and no entities that always read unknown unlike an integration that only knows Velop MX models, because our approach reads what the router advertises instead of assuming a mesh. Leading indicator: unknown-state entities on the MR7350 after setup; target value: zero, with every new read verified against the production router.
+
 ### Conceptual Architecture Diagrams
 
 ```mermaid
@@ -576,7 +617,8 @@ erDiagram
 
 | Entity           | Definition                                                                                         |
 | ---------------- | -------------------------------------------------------------------------------------------------- |
-| Hub Entry        | The Home Assistant config entry for one Velop system, identified by the primary node serial number |
+| Hub Entry        | The Home Assistant config entry for one Linksys system (Velop MX or MAX-STREAM MR), identified by the primary node serial number |
+| Product Family   | The group a hub model belongs to (`velop_mx`, `max_stream_mr`, `unknown`), derived from the model number |
 | Credential       | The admin password and connection options (host, port, SSL) stored in the entry data               |
 | Mesh Node        | One Velop unit, primary or child, represented as a Home Assistant device                           |
 | WAN Connection   | The internet uplink state, address and detected WAN type that also defines router or bridge mode   |
@@ -817,6 +859,8 @@ timeline
         v1.2.0 : Optional certificate pin : Gold documentation
     section 2027 Q3
         v1.3.0 : Parental control and MAC filter status : Speed test : Gold rules complete
+    section 2026 Q4 (current)
+        v3.0.0 : MAX-STREAM MR-series support : Product family catalog : Ethernet port, guest and UPnP facts
 ```
 
 Prioritisation uses Weighted Shortest Job First: cost of delay divided by job size, on a relative scale of 1 to 21 estimated by the maintainer [ST-33].
@@ -837,6 +881,7 @@ Prioritisation uses Weighted Shortest Job First: cost of delay divided by job si
 | Event Entity and Bus Events                  | 13            | 5        | 2.6  | 0.5.0          |
 | Maintenance Actions and Firmware Updates     | 8             | 5        | 1.6  | 0.5.0 to 1.1.0 |
 | Connected Client Presence                    | 8             | 5        | 1.6  | 1.0.0          |
+| MAX-STREAM MR-Series Support                 | 13            | 5        | 2.6  | 3.0.0          |
 
 Release assumptions: the first release (0.1.0) depends on a captured JNAP session to confirm A-05 and A-07; Home Assistant 2026.12 ships in early December 2026 and its deprecations are already covered by the chosen APIs; Marketplace catalog acceptance depends on the Marketplace team and is outside the maintainer's control [HA-10, HA-34].
 
@@ -958,6 +1003,8 @@ Linksys, JNAP and market:
 | LK-21 | Home Assistant analytics data                 | Home Assistant           | 2026 | https://analytics.home-assistant.io/data.json                                           | 1    |
 | LK-22 | Annual report 2025                            | Open Home Foundation     | 2026 | https://www.openhomefoundation.org/assets/documents/annual-report-2025-11-jun-2026.pdf  | 1    |
 | LK-23 | Mesh Wi-Fi systems market                     | Mordor Intelligence      | 2026 | https://www.mordorintelligence.com/industry-reports/mesh-wifi-systems-market            | 2    |
+| LK-24 | Linksys MR7350 Support                        | Linksys                  | 2026 | https://support.linksys.com/kb/article/947-en/                                          | 1    |
+| LK-25 | Linksys MR7350 FAQs (parent and child, USB)   | Linksys                  | 2026 | https://support.linksys.com/kb/article/367-en/                                          | 1    |
 
 Standards and regulation:
 
@@ -996,6 +1043,7 @@ Method: desk research on 2026-11-25 using web search and page fetch, the Home As
 | WS-5, PV-1, LK-3    | Sample `api.py`; pyvelop `jnap.py`                                     | The sample sends a transaction as an object with an `actions` key, accepts `_success`, hard-codes HTTP; pyvelop sends a list                                        | 2026-11-25   | High                  | E-04, REQ-TOP-01, REQ-TOP-02              |
 | WS-5                | Sample `config_flow.py`, `sensor.py`, `device_tracker.py`, `button.py` | Unauthenticated validation, nested `.get` on a status field, lease-based presence, a listener never unsubscribed, a hard-coded model name                           | 2026-11-25   | High (code read)      | E-01, E-06, E-07, E-08                    |
 | LK-4, LK-3          | pyvelop                                                                | Mixed auth and no-auth transactions fail on newer firmware; primary node reports master mode; bridge mode is detected from the WAN type                             | 2026         | Medium                | REQ-TOP-04, REQ-TOP-06                    |
+| LK-24, LK-25        | Linksys MR7350 support pages; live read-only capture of an MR7350 (2026-12-07) | Same JNAP transport as MX; model `MR73`; single `Master` node; uptime-only statistics; port, guest and UPnP actions answer; no night-mode, scheduled-reboot or storage action found | 2026 | High (live)           | REQ-MR-01 to REQ-MR-10                    |
 | LK-15               | Linksys support                                                        | Bridge mode disables Device List, Parental Control and Priority                                                                                                     | n.d.         | Medium (older series) | REQ-TOP-04, REQ-MON-07                    |
 | HA-7, HA-8, HA-10   | Home Assistant                                                         | Marketplace replaces HACS; listing needs hassfest, HACS action, `hacs.json`, `version`, `issue_tracker`, brand image                                                | 2026         | High                  | E-12, BO-01                               |
 | HA-15, HA-16        | Home Assistant                                                         | Quality scale has 54 rules: Bronze 20, Silver 10, Gold 21, Platinum 3                                                                                               | 2026         | High                  | BO-02, BO-03, REQ-QLT-09                  |

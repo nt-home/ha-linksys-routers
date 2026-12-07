@@ -46,6 +46,7 @@ from .const import (
     REBOOT_COOLDOWN_SECONDS,
     REBOOT_OFFLINE_GRACE_SECONDS,
 )
+from .domain.catalog import full_name
 from .domain.errors import (
     AccountLockedError,
     CannotConnectError,
@@ -224,6 +225,8 @@ class LinksysCoordinator(DataUpdateCoordinator[HubSnapshot]):
             stats=slow.stats,
             channel_scan_running=fast.channel_scan_running,
             speed_test=fast.speed_test,
+            ports=fast.ports,
+            settings=slow.settings,
         )
         excluded = {n.serial for n in fast.nodes} - {n.serial for n in snapshot.nodes}
         # Publish first so automations that react to an event read the new data.
@@ -320,7 +323,7 @@ class LinksysCoordinator(DataUpdateCoordinator[HubSnapshot]):
                 identifiers=identifiers,
                 connections={("mac", node.mac)} if node.mac else None,
                 manufacturer=MANUFACTURER,
-                model=f"{node.model} ({_ROLE_LABEL[node.role]})",
+                model=f"{full_name(node.model)} ({_ROLE_LABEL[node.role]})",
                 name=node.name,
                 serial_number=node.serial,
                 sw_version=node.firmware,

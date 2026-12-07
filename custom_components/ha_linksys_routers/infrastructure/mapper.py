@@ -7,8 +7,11 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from ..domain.models import (
+    LINK_OTHER,
+    LINK_STATES,
     Backhaul,
     Client,
+    EthernetPorts,
     FirmwareStatus,
     HubIdentity,
     NetworkMode,
@@ -24,6 +27,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
 _MAX_ITEMS = 1000
+_MAX_PORTS = 32
 
 
 def _str(value: object) -> str | None:
@@ -425,3 +429,34 @@ def map_speed_test(
         if latest is None or (candidate.result_id or 0) >= (latest.result_id or 0):
             latest = candidate
     return SpeedTestState(running=running, latest=latest)
+
+
+def _link(value: object) -> str | None:
+    """Normalise a port link word such as ``1Gbps`` or ``None`` to a state."""
+    text = _str(value)
+    if text is None:
+        return None
+    # The state is a translation key, which cannot contain a dot (2.5Gbps).
+    key = text.lower().replace(" ", "").replace(".", "_")
+    if key == "none":
+        return "no_link"
+    return key if key in LINK_STATES else LINK_OTHER
+
+
+def map_ethernet_ports(output: Mapping[str, Any]) -> EthernetPorts | None:
+    """Map router/GetEthernetPortConnections; None when no port is reported."""
+    raw = output.get("lanPortConnections")
+    lan = tuple(
+        _link(item) or LINK_OTHER
+        for item in (raw[:_MAX_PORTS] if isinstance(raw, list) else [])
+    )
+    wan = _link(output.get("wanPortConnection"))
+    if wan is None and not lan:
+        return None
+    return EthernetPorts(wan=wan, lan=lan)
+
+
+def map_flag(output: Mapping[str, Any], key: str) -> bool | None:
+    """Return a boolean setting such as ``isGuestNetworkEnabled``, else None."""
+    value = output.get(key)
+    return value if isinstance(value, bool) else None

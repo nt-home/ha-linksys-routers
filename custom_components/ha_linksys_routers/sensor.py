@@ -22,7 +22,7 @@ from homeassistant.const import (
 from homeassistant.helpers import entity_registry as er
 
 from .const import DOMAIN
-from .domain.models import NetworkMode, NodeRole
+from .domain.models import LINK_OTHER, LINK_STATES, NetworkMode, NodeRole
 from .entity import LinksysEntity, async_add_node_entities
 
 if TYPE_CHECKING:
@@ -344,6 +344,50 @@ class LinksysNodeStatusSensor(LinksysEntity, SensorEntity):
         return "online" if self.coordinator.node_reachable(node.serial) else "offline"
 
 
+class LinksysPortSensor(LinksysEntity, SensorEntity):
+    """Link state of the WAN port (no index) or of one LAN port (1-based)."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = [*LINK_STATES, LINK_OTHER]
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(
+        self, coordinator: LinksysCoordinator, serial: str, lan_port: int | None
+    ) -> None:
+        """Create the sensor for the WAN port or LAN port number ``lan_port``."""
+        key = "wan_port" if lan_port is None else f"lan_port_{lan_port}"
+        super().__init__(coordinator, serial, key)
+        self._lan_port = lan_port
+        if lan_port is not None:
+            self._attr_translation_key = "lan_port"
+            self._attr_translation_placeholders = {"port": str(lan_port)}
+
+    @property
+    def native_value(self) -> str | None:
+        """Return the link state, or None when the router does not report it."""
+        ports = self.snapshot.ports
+        if ports is None:
+            return None
+        if self._lan_port is None:
+            return ports.wan
+        index = self._lan_port - 1
+        return ports.lan[index] if index < len(ports.lan) else None
+
+
+def _port_sensors(coordinator: LinksysCoordinator, node: Node) -> list[Entity]:
+    ports = coordinator.data.ports
+    if ports is None:
+        return []
+    sensors: list[Entity] = []
+    if ports.wan is not None:
+        sensors.append(LinksysPortSensor(coordinator, node.serial, None))
+    sensors.extend(
+        LinksysPortSensor(coordinator, node.serial, number)
+        for number in range(1, len(ports.lan) + 1)
+    )
+    return sensors
+
+
 def _remove_legacy_entities(coordinator: LinksysCoordinator, node: Node) -> None:
     """Drop the combined IP address sensor that the IPv4 and IPv6 sensors replace."""
     registry = er.async_get(coordinator.hass)
@@ -357,11 +401,14 @@ def _remove_legacy_entities(coordinator: LinksysCoordinator, node: Node) -> None
 def _factory(coordinator: LinksysCoordinator, node: Node) -> list[Entity]:
     _remove_legacy_entities(coordinator, node)
     descriptions = list(NODE_SENSORS)
+    ports: list[Entity] = []
     if node.role is NodeRole.PRIMARY:
         descriptions = [*HUB_SENSORS, *SPEED_TEST_SENSORS, *descriptions]
+        ports = _port_sensors(coordinator, node)
     snap = coordinator.data
     return [
         LinksysNodeStatusSensor(coordinator, node.serial),
+        *ports,
         *(
             LinksysSensor(coordinator, node.serial, d)
             for d in descriptions

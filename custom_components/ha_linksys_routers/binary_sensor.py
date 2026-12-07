@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
     from .coordinator import LinksysConfigEntry, LinksysCoordinator
-    from .domain.models import HubSnapshot, Node
+    from .domain.models import HubSettings, HubSnapshot, Node
 
 PARALLEL_UPDATES = 0
 
@@ -80,6 +80,35 @@ class LinksysActivitySensor(LinksysEntity, BinarySensorEntity):
         return self._value_fn(self.snapshot)
 
 
+class LinksysSettingSensor(LinksysEntity, BinarySensorEntity):
+    """A read-only on/off hub setting such as guest Wi-Fi or UPnP."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(
+        self,
+        coordinator: LinksysCoordinator,
+        serial: str,
+        key: str,
+        value_fn: Callable[[HubSettings], bool | None],
+    ) -> None:
+        """Create the sensor."""
+        super().__init__(coordinator, serial, key)
+        self._value_fn = value_fn
+
+    @property
+    def is_on(self) -> bool | None:
+        """Return the setting, or None when the router does not report it."""
+        settings = self.snapshot.settings
+        return None if settings is None else self._value_fn(settings)
+
+
+SETTING_SENSORS: tuple[tuple[str, Callable[[HubSettings], bool | None]], ...] = (
+    ("guest_network", lambda s: s.guest_enabled),
+    ("upnp", lambda s: s.upnp_enabled),
+)
+
+
 def _speed_running(snap: HubSnapshot) -> bool | None:
     return None if snap.speed_test is None else snap.speed_test.running
 
@@ -96,6 +125,12 @@ def _factory(coordinator: LinksysCoordinator, node: Node) -> list[Entity]:
                     "channel_scan_running",
                     lambda s: s.channel_scan_running,
                 )
+            )
+        if snap.settings is not None:
+            entities.extend(
+                LinksysSettingSensor(coordinator, node.serial, key, value_fn)
+                for key, value_fn in SETTING_SENSORS
+                if value_fn(snap.settings) is not None
             )
         if snap.speed_test is not None:
             entities.append(

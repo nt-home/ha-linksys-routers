@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from ..domain.errors import (
     AccountLockedError,
@@ -16,9 +16,11 @@ from ..domain.errors import (
     UnsupportedDeviceError,
 )
 from ..domain.models import (
+    EthernetPorts,
     FastSnapshot,
     FirmwareStatus,
     HubIdentity,
+    HubSettings,
     NetworkMode,
     Node,
     NodeRole,
@@ -31,6 +33,7 @@ from ..domain.validation import validate_node_address
 from . import mapper
 from .transport import (
     JNAP_BASE,
+    RESULT_UNKNOWN_ACTION,
     JnapAction,
     JnapResponse,
     JnapTransport,
@@ -63,6 +66,13 @@ SPEED_RESULTS_REQUEST = {
     "includeModuleResults": True,
     "lastNumberOfResults": 5,
 }
+ACTION_ETHERNET_PORTS = f"{JNAP_BASE}router/GetEthernetPortConnections"
+ACTION_GUEST_SETTINGS = f"{JNAP_BASE}guestnetwork/GetGuestRadioSettings"
+ACTION_UPNP_SETTINGS = f"{JNAP_BASE}routerupnp/GetUPnPSettings"
+# Services that must be advertised before the optional reads above are sent.
+SERVICE_ROUTER = "router/Router"
+SERVICE_GUEST = "guestnetwork/GuestNetwork"
+SERVICE_UPNP = "routerupnp/RouterUPnP"
 ACTION_REBOOT = f"{JNAP_BASE}core/Reboot"
 ACTION_REBOOT_NODE = f"{JNAP_BASE}core/Reboot2"
 
@@ -73,6 +83,26 @@ class LinksysClient:
     def __init__(self, transport: JnapTransport) -> None:
         """Create the adapter around a transport."""
         self._transport = transport
+        # Optional reads the router answered with an unknown-action result.
+        self._unsupported: set[str] = set()
+
+    def _optional(
+        self, identity: HubIdentity, action: str, service: str
+    ) -> JnapAction | None:
+        """Return an optional read when the router advertises it and knows it."""
+        if action in self._unsupported or not identity.offers(service):
+            return None
+        return JnapAction(action)
+
+    def _optional_output(
+        self, action: str, response: JnapResponse | None
+    ) -> Mapping[str, Any] | None:
+        """Return the output of an optional read, remembering an unknown action."""
+        if response is None:
+            return None
+        if response.result == RESULT_UNKNOWN_ACTION:
+            self._unsupported.add(action)
+        return response.output if response.ok else None
 
     async def async_get_identity(self) -> HubIdentity:
         """Return the hub identity; raises when the host is not a primary node."""
@@ -109,20 +139,22 @@ class LinksysClient:
 
     async def async_fetch_fast(self, identity: HubIdentity) -> FastSnapshot:
         """Fetch WAN status, nodes, clients and activity in one transaction."""
-        responses = await self._transport.async_transaction(
-            [
-                # The hub authenticates a transaction by its first action, and
-                # GetWANStatus is public: keep an authenticated action first.
-                JnapAction(ACTION_GET_DEVICES, {"sinceRevision": 0}),
-                JnapAction(ACTION_BACKHAUL),
-                JnapAction(ACTION_WAN_STATUS),
-                JnapAction(ACTION_CHANNEL_SCAN_STATUS),
-                JnapAction(ACTION_SPEED_STATUS),
-                JnapAction(ACTION_SPEED_RESULTS, SPEED_RESULTS_REQUEST),
-            ]
-        )
+        ports_action = self._optional(identity, ACTION_ETHERNET_PORTS, SERVICE_ROUTER)
+        actions = [
+            # The hub authenticates a transaction by its first action, and
+            # GetWANStatus is public: keep an authenticated action first.
+            JnapAction(ACTION_GET_DEVICES, {"sinceRevision": 0}),
+            JnapAction(ACTION_BACKHAUL),
+            JnapAction(ACTION_WAN_STATUS),
+            JnapAction(ACTION_CHANNEL_SCAN_STATUS),
+            JnapAction(ACTION_SPEED_STATUS),
+            JnapAction(ACTION_SPEED_RESULTS, SPEED_RESULTS_REQUEST),
+        ]
+        if ports_action is not None:
+            actions.append(ports_action)
+        responses = await self._transport.async_transaction(actions)
         devices_resp, backhaul_resp, wan_resp, scan_resp, speed_resp, results_resp = (
-            responses
+            responses[:6]
         )
         for response in responses:
             _raise_if_fatal(response)
@@ -151,7 +183,12 @@ class LinksysClient:
                 mapper.map_channel_scan(scan_resp.output) if scan_resp.ok else None
             ),
             speed_test=_speed_state(speed_resp, results_resp),
+            ports=self._ports(responses[6] if ports_action else None),
         )
+
+    def _ports(self, response: JnapResponse | None) -> EthernetPorts | None:
+        output = self._optional_output(ACTION_ETHERNET_PORTS, response)
+        return None if output is None else mapper.map_ethernet_ports(output)
 
     async def _bridge_client_counts(self, nodes: tuple[Node, ...]) -> tuple[Node, ...]:
         """Count Wi-Fi clients per node; the bridge device list has no parents."""
@@ -163,13 +200,19 @@ class LinksysClient:
         return mapper.with_client_counts(nodes, mapper.map_wireless_counts(output))
 
     async def async_fetch_slow(self, identity: HubIdentity) -> SlowSnapshot:
-        """Fetch firmware status and system statistics."""
+        """Fetch firmware status, system statistics and hub settings."""
+        guest_action = self._optional(identity, ACTION_GUEST_SETTINGS, SERVICE_GUEST)
+        upnp_action = self._optional(identity, ACTION_UPNP_SETTINGS, SERVICE_UPNP)
+        optional = [a for a in (guest_action, upnp_action) if a is not None]
         responses = await self._transport.async_transaction(
-            [JnapAction(ACTION_FIRMWARE), JnapAction(ACTION_SYSTEM_STATS)]
+            [JnapAction(ACTION_FIRMWARE), JnapAction(ACTION_SYSTEM_STATS), *optional]
         )
         for response in responses:
             _raise_if_fatal(response)
-        firmware_resp, stats_resp = responses
+        firmware_resp, stats_resp = responses[:2]
+        extra = iter(responses[2:])
+        guest_resp = next(extra) if guest_action else None
+        upnp_resp = next(extra) if upnp_action else None
         firmware: Mapping[str, FirmwareStatus] = (
             mapper.map_firmware(firmware_resp.output) if firmware_resp.ok else {}
         )
@@ -178,7 +221,30 @@ class LinksysClient:
             if stats_resp.ok
             else SystemStats()
         )
-        return SlowSnapshot(firmware=firmware, stats=stats)
+        return SlowSnapshot(
+            firmware=firmware,
+            stats=stats,
+            settings=self._settings(guest_resp, upnp_resp),
+        )
+
+    def _settings(
+        self, guest: JnapResponse | None, upnp: JnapResponse | None
+    ) -> HubSettings | None:
+        guest_out = self._optional_output(ACTION_GUEST_SETTINGS, guest)
+        upnp_out = self._optional_output(ACTION_UPNP_SETTINGS, upnp)
+        settings = HubSettings(
+            guest_enabled=(
+                None
+                if guest_out is None
+                else mapper.map_flag(guest_out, "isGuestNetworkEnabled")
+            ),
+            upnp_enabled=(
+                None if upnp_out is None else mapper.map_flag(upnp_out, "isUPnPEnabled")
+            ),
+        )
+        if settings.guest_enabled is None and settings.upnp_enabled is None:
+            return None
+        return settings
 
     async def async_reboot(self, node: Node) -> None:
         """Reboot a node; a dropped connection means the reboot started."""
