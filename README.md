@@ -1,6 +1,6 @@
 # HA Linksys Routers
 
-![Language](https://img.shields.io/badge/language-Python-blue) ![Version](https://img.shields.io/badge/version-2.0.1-informational) ![License](https://img.shields.io/badge/license-MIT-green) ![Build](https://img.shields.io/github/actions/workflow/status/nt-home/ha-linksys-routers/ci.yml)
+![Language](https://img.shields.io/badge/language-Python-blue) ![Version](https://img.shields.io/badge/version-2.0.2-informational) ![License](https://img.shields.io/badge/license-MIT-green) ![Build](https://img.shields.io/github/actions/workflow/status/nt-home/ha-linksys-routers/ci.yml)
 
 Local control of Linksys routers, starting with the Velop MX-series mesh (built for the MX2000 / Atlas 6, compatible with other MX models; other Linksys families such as the MR-series are planned) over the JNAP HTTP API. No cloud. Not affiliated with Linksys.
 
@@ -100,7 +100,7 @@ Home Assistant actions, all for Home Assistant administrators only: `ha_linksys_
 
 Both restart a node through the same command, with the same 60 s repeat guard and the same **node_reboot_requested** event. Use:
 
-- **HA Linksys Routers: Reboot node** (action) in automations and scripts. It reboots several nodes in one step and is the only one that can wait for the nodes to come back (**Wait for online**).
+- **Linksys Routers: Reboot node** (action) in automations and scripts. It reboots several nodes in one step and is the only one that can wait for the nodes to come back (**Wait for online**).
 - **Press button** on the node's **Reboot** entity for a dashboard button or a single node you pick by entity. It returns as soon as the router accepts the command and cannot wait. Like the action, it works only for administrators.
 
 Rebooting the primary node restarts the whole mesh.

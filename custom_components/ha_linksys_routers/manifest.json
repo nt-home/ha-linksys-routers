@@ -1,6 +1,6 @@
 {
   "domain": "ha_linksys_routers",
-  "name": "HA Linksys Routers",
+  "name": "Linksys Routers",
   "codeowners": [
     "@nt-home"
   ],
@@ -14,5 +14,5 @@
     "custom_components.ha_linksys_routers"
   ],
   "requirements": [],
-  "version": "2.0.1"
+  "version": "2.0.2"
 }

@@ -612,7 +612,7 @@ Setup flow:
 ```mermaid
 flowchart LR
     A(["Start"]) --> n1["Install from Marketplace"]
-    n1 --> n2["Add integration: HA Linksys Routers"]
+    n1 --> n2["Add integration: Linksys Routers"]
     n2 --> n3["Form: host, port, password, Use SSL"]
     n3 --> B{"Input valid?"}
     B -- No --> n3

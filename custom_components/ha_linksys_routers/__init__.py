@@ -1,4 +1,4 @@
-"""HA Linksys Routers: local JNAP control of Linksys routers."""
+"""Linksys Routers: local JNAP control of Linksys routers."""
 
 from __future__ import annotations
 

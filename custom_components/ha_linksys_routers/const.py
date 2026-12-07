@@ -1,4 +1,4 @@
-"""Shared constants for the HA Linksys Routers integration."""
+"""Shared constants for the Linksys Routers integration."""
 
 from __future__ import annotations
 

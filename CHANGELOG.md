@@ -4,6 +4,13 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [2.0.2] - 2026-12-07
+
+### Changed
+
+- Shortened the integration display name from `HA Linksys Routers` to `Linksys Routers` in `manifest.json` and `hacs.json`, so Home Assistant and HACS list it under the new name
+- Updated the README, docstrings and product requirements to use the display name `Linksys Routers`
+
 ## [2.0.1] - 2026-12-07
 
 ### Changed
@@ -332,7 +339,8 @@ First stable release.
 - `reboot_node` and `refresh_now` actions, redacted diagnostics, repair issue for locked admin accounts.
 - Emulated JNAP router test harness (router mode, bridge mode, self-signed HTTPS, failure modes).
 
-[Unreleased]: https://github.com/nt-home/ha-linksys-routers/compare/v2.0.1...HEAD
+[Unreleased]: https://github.com/nt-home/ha-linksys-routers/compare/v2.0.2...HEAD
+[2.0.2]: https://github.com/nt-home/ha-linksys-routers/compare/v2.0.1...v2.0.2
 [2.0.1]: https://github.com/nt-home/ha-linksys-routers/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/nt-home/ha-linksys-routers/compare/v1.6.1...v2.0.0
 [1.6.1]: https://github.com/nt-home/ha-linksys-routers/compare/v1.6.0...v1.6.1
