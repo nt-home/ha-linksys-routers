@@ -105,8 +105,8 @@ async def test_hub_activity_lists_wan_events(
     emulator.wan_status = "Connected"
     await _refresh(hass, coordinator, 2)
     messages = _messages(await _entries(hass, ws_client, mock_entry, PRIMARY_SERIAL))
-    assert "Linksys Routers internet connection lost" in messages
-    assert "Linksys Routers internet connection restored" in messages
+    assert "Linksys Routers Internet connection lost" in messages
+    assert "Linksys Routers Internet connection restored" in messages
 
 
 async def test_child_activity_lists_its_own_events(
@@ -127,7 +127,7 @@ async def test_child_activity_lists_its_own_events(
     office["connections"] = saved
     await _refresh(hass, coordinator, 2)
     child = _messages(await _entries(hass, ws_client, mock_entry, OFFICE_SERIAL))
-    assert child == ["Office went offline", "Office came back online"]
+    assert child == ["Office Went offline", "Office Came back online"]
     hub = _messages(await _entries(hass, ws_client, mock_entry, PRIMARY_SERIAL))
     assert not any(m.startswith("Office") for m in hub)
 
@@ -148,7 +148,7 @@ async def test_added_node_is_listed(
     )
     await _refresh(hass, coordinator)
     rows = await _entries(hass, ws_client, mock_entry, "12K10M44444444")
-    assert _messages(rows) == ["Garage joined the mesh"]
+    assert _messages(rows) == ["Garage Joined the mesh"]
 
 
 @pytest.mark.parametrize("serial", [PRIMARY_SERIAL, CHILD_SERIAL])
@@ -167,30 +167,30 @@ async def test_reboot_request_is_audited(
     await hass.async_block_till_done()
     messages = _messages(await _entries(hass, ws_client, mock_entry, serial))
     assert len(messages) == 1
-    assert messages[0].endswith("restart requested")
+    assert messages[0].endswith("Restart requested")
 
 
 @pytest.mark.parametrize(
     ("data", "expected"),
     [
-        ({"type": "wan_disconnected"}, "Linksys Routers internet connection lost"),
+        ({"type": "wan_disconnected"}, "Linksys Routers Internet connection lost"),
         (
             {"type": "wan_ip_changed", "detail": "203.0.113.9"},
             "Linksys Routers WAN IP address changed",
         ),
-        ({"type": "node_offline", "node_name": "Den"}, "Den went offline"),
-        ({"type": "node_removed", "node_serial": "SER1"}, "SER1 left the mesh"),
+        ({"type": "node_offline", "node_name": "Den"}, "Den Went offline"),
+        ({"type": "node_removed", "node_serial": "SER1"}, "SER1 Left the mesh"),
         (
             {"type": "mode_changed", "detail": "bridge"},
-            "Linksys Routers operating mode changed to bridge",
+            "Linksys Routers Operating mode changed to bridge",
         ),
         (
             {"type": "firmware_update_available", "node_name": "Den", "detail": "2.0"},
-            "Den firmware 2.0 available",
+            "Den Firmware 2.0 available",
         ),
         (
             {"type": "node_firmware_updated", "node_name": "Den", "detail": "2.0"},
-            "Den updated to firmware 2.0",
+            "Den Updated to firmware 2.0",
         ),
         (
             {
@@ -198,11 +198,11 @@ async def test_reboot_request_is_audited(
                 "node_name": "Den",
                 "parent_name": "Hall",
             },
-            "Den connection to the mesh changed (now through Hall)",
+            "Den Connection to the mesh changed (now through Hall)",
         ),
         (
             {"type": "node_backhaul_changed", "node_name": "Den"},
-            "Den connection to the mesh changed",
+            "Den Connection to the mesh changed",
         ),
         (
             {
@@ -222,21 +222,33 @@ async def test_reboot_request_is_audited(
                 "latency_ms": 7.2,
             },
             (
-                "Linksys Routers speed check completed: "
+                "Linksys Routers Speed check completed: "
                 "94.5 Mbit/s down, 11 Mbit/s up, 7.2 ms latency"
             ),
         ),
-        ({"type": "speed_test_completed"}, "Linksys Routers speed check completed"),
+        ({"type": "speed_test_completed"}, "Linksys Routers Speed check completed"),
         (
             {"type": "speed_test_failed", "detail": "Timeout"},
-            "Linksys Routers speed check failed (Timeout)",
+            "Linksys Routers Speed check failed (Timeout)",
         ),
-        ({"type": "speed_test_failed"}, "Linksys Routers speed check failed"),
+        ({"type": "speed_test_failed"}, "Linksys Routers Speed check failed"),
         (
             {"type": "authentication_failed"},
-            "Linksys Routers sign-in to the router failed",
+            "Linksys Routers Sign-in to the router failed",
         ),
-        ({"type": "channel_scan_started"}, "Linksys Routers channel scan started"),
+        ({"type": "channel_scan_started"}, "Linksys Routers Channel scan started"),
+        (
+            {"type": "firmware_update_requested"},
+            "Linksys Routers Firmware update requested",
+        ),
+        (
+            {"type": "firmware_update_started", "node_name": "Den", "detail": "2.0"},
+            "Den Firmware update to 2.0 started",
+        ),
+        (
+            {"type": "firmware_update_started", "node_name": "Den"},
+            "Den Firmware update started",
+        ),
         ({}, "Linksys Routers"),
         ({"type": "from_the_future"}, "Linksys Routers from_the_future"),
     ],

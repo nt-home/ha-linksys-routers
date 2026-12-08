@@ -129,6 +129,7 @@ class FirmwareStatus:
 
     available_version: str | None
     update_pending: bool = False
+    progress_percent: int | None = None
 
 
 @dataclass(frozen=True, slots=True)

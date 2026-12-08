@@ -97,6 +97,8 @@ class Emulator:
     drop_on_reboot: bool = False
     calls: list[tuple[str, bool]] = field(default_factory=list)
     reboots: list[dict[str, Any]] = field(default_factory=list)
+    firmware_installs: list[dict[str, Any]] = field(default_factory=list)
+    firmware_install_result: str = "OK"
     scan_running: bool = False
     scan_starts: int = 0
     scan_start_result: str = "OK"
@@ -215,6 +217,27 @@ class Emulator:
 
     def _a_nodes_firmwareupdate_GetFirmwareUpdateStatus(self) -> dict[str, Any]:
         return {"result": "OK", "output": {"firmwareUpdateStatus": self.firmware}}
+
+    def _a_nodes_firmwareupdate_UpdateFirmwareNow(self) -> dict[str, Any]:
+        if self.firmware_install_result != "OK":
+            return {"result": self.firmware_install_result}
+        self.firmware_installs.append({"action": "UpdateFirmwareNow"})
+        for item in self.firmware:
+            item["pendingOperation"] = {
+                "operation": "Updating",
+                "progressPercent": 40,
+            }
+        return {"result": "OK", "output": {}}
+
+    def finish_firmware(self, version: str = "1.1.8.999999") -> None:
+        """End the install: nodes run the new version and nothing is offered."""
+        for item in self.firmware:
+            item.pop("pendingOperation", None)
+            item.pop("availableUpdate", None)
+        for device in self.devices:
+            unit = device.get("unit")
+            if isinstance(unit, dict) and "firmwareVersion" in unit:
+                unit["firmwareVersion"] = version
 
     def _a_diagnostics_GetSystemStats(self) -> dict[str, Any]:
         output: dict[str, Any] = {"uptimeSeconds": self.uptime_seconds}

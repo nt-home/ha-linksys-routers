@@ -26,6 +26,9 @@ class HubPort(Protocol):
     async def async_reboot(self, node: Node) -> None:
         """Reboot the given node (the primary node reboots the whole hub)."""
 
+    async def async_update_firmware(self) -> None:
+        """Install every firmware update the router reports as available."""
+
     async def async_start_channel_scan(self) -> None:
         """Start the hub's Channel Finder scan (auto channel selection)."""
 

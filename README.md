@@ -1,6 +1,6 @@
 # HA Linksys Routers
 
-![Language](https://img.shields.io/badge/language-Python-blue) ![Version](https://img.shields.io/badge/version-3.0.0-informational) ![License](https://img.shields.io/badge/license-MIT-green) ![Build](https://img.shields.io/github/actions/workflow/status/nt-home/ha-linksys-routers/ci.yml)
+![Language](https://img.shields.io/badge/language-Python-blue) ![Version](https://img.shields.io/badge/version-3.1.0-informational) ![License](https://img.shields.io/badge/license-MIT-green) ![Build](https://img.shields.io/github/actions/workflow/status/nt-home/ha-linksys-routers/ci.yml)
 
 Local control of Linksys routers over the JNAP HTTP API: the Velop MX-series mesh (built for the MX2000 / Atlas 6, compatible with other MX models) and, from 3.0.0, the MAX-STREAM MR-series (verified on the MR7350 AX1800). No cloud. Not affiliated with Linksys.
 
@@ -38,7 +38,8 @@ Local control of Linksys routers over the JNAP HTTP API: the Velop MX-series mes
 - Each node shows **IPv4** and **IPv6** address sensors (the IPv6 one only when the router reports an address) and a **Mesh parent node** sensor. The router leaves the parent empty for mesh nodes, so the parent is worked out from the backhaul uplink address, falling back to the primary node.
 - Hub **Online since** diagnostic sensor: a timestamp of when the primary node last started, worked out from the router's uptime (`uptimeSeconds` from `diagnostics/GetSystemStats`). Home Assistant shows it as a relative time ("2 days ago") that moves on its own through seconds, minutes, hours, days, weeks, months and years. The router reports uptime only for the primary node, so child nodes have no such sensor. The value is read on the slow refresh, and shifts under 2 minutes are ignored so it stays steady.
 - **Node rebooted** and **WAN IP changed** events for automations, in addition to the node online/offline events.
-- **Activity** card on every device page: each mesh event is also written to the Home Assistant logbook as a short sentence on the device it concerns (for example "Office went offline" on the Office node, "internet connection lost" on the hub). Node events appear on the node, router-wide events on the hub. A restart requested from a button or the `reboot_node` action is recorded with the user who asked.
+- **Activity** card on every device page: each mesh event is also written to the Home Assistant logbook as a short sentence on the device it concerns (for example "Went offline" on the Office node, "Internet connection lost" on the hub; every message starts with a capital letter). Node events appear on the node, router-wide events on the hub. A restart requested from a button or the `reboot_node` action is recorded with the user who asked.
+- **Automatic firmware updates**: turn on **Allow firmware installs** in the **Firmware** card of the options, then use the `update_firmware` action or the **Install** button of a firmware entity. The router updates every node at once. Events `firmware_update_available`, `firmware_update_requested`, `firmware_update_started` and `node_firmware_updated` (done, node online and ready) drive automations on every supported router.
 - **Node connection changed**, **Node firmware updated** and **Node restart requested** events, so a child node that moves to another parent or link type, installs new firmware or is restarted leaves a trace.
 - Status values (for example **Connected**, **Wired**, **Wireless**) are shown in sentence case in every entity.
 - **Internet status** is an enum sensor with the states `connected`, `connecting`, `disconnected` and `other` (any value the router reports that is not one of the first three). Because the states are declared, the automation editor lists them in **State changed** triggers and conditions; a plain text sensor only offers **Unavailable** and **Unknown**. The raw state is lowercase (`connected`); Home Assistant shows it as **Connected**. Automations written against the old text value `Connected` must use `connected`.
@@ -58,7 +59,7 @@ Local control of Linksys routers over the JNAP HTTP API: the Velop MX-series mes
 | `sensor`         | Availability (every node), Internet status, WAN IP address (disabled), mesh operating mode, firmware version, mesh nodes, network clients (router mode); per node: network clients (Wi-Fi only in bridge mode), IPv4 and IPv6 address, mesh backhaul type/speed, signal (disabled), mesh parent node; mesh CPU and memory load (disabled); hub diagnostics: online since, speed check bandwidth download, bandwidth upload, ping, last run and result (disabled); hub diagnostics from MR-series and other routers that advertise them: WAN port link, LAN port link (one per port) |
 | `binary_sensor`  | Internet (hub), connectivity (each child node); hub diagnostics: mesh channel scan running, speed check running; hub diagnostics when reported: guest Wi-Fi, UPnP |
 | `button`         | Reboot (hub and each child node); Find channels and Check speed (hub)                                                                                                                                                                                                                                                                                                                                                                                            |
-| `update`         | Firmware status per node (read-only)                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `update`         | Firmware status per node, with progress; install is opt-in (see Update firmware)                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `event`          | Hub events (including channel scan and speed check); per node client activity when client events are enabled (see API Reference)                                                                                                                                                                                                                                                                                                                                 |
 | `device_tracker` | Only for clients you select in the options (or all, disabled by default)                                                                                                                                                                                                                                                                                                                                                                                         |
 
@@ -102,6 +103,29 @@ Add the integration from **Settings → Devices & services**. Configuration file
 Home Assistant actions, all for Home Assistant administrators only: `ha_linksys_routers.reboot_node` (device target), `ha_linksys_routers.refresh_now` and `ha_linksys_routers.rotate_secret_key` (replaces the encryption key and re-encrypts the stored passwords).
 
 `reboot_node` fields: `device_id` (one or more nodes), `wait_for_online` (default off) and `timeout` (seconds, 30 to 1800, default 300; used only with `wait_for_online`). With `wait_for_online` the call fails with an error when a node is not back before the timeout.
+
+`update_firmware` fields: `device_id` (any device of the router), `wait_for_online` (default off, shown as **Wait for completion**) and `timeout` (seconds, 60 to 3600, default 1200). It fails unless **Allow firmware installs** is on, when no update is offered, or when an install already runs. With `wait_for_online` it finishes only once every node is up to date and back online. While an install runs, the refresh runs every 5 s.
+
+### Update firmware and notify when done
+
+```yaml
+automation:
+  - alias: Install router firmware and notify
+    triggers:
+      - trigger: event
+        event_type: ha_linksys_routers_event
+        event_data:
+          type: firmware_update_available
+    actions:
+      - action: ha_linksys_routers.update_firmware
+        data:
+          device_id: "{{ trigger.event.data.device_id }}"
+          wait_for_online: true
+          timeout: 1800
+      - action: notify.mobile_app_phone
+        data:
+          message: "Router firmware updated and the mesh is ready."
+```
 
 ### Reboot node action or Reboot button
 
@@ -148,7 +172,7 @@ Choose the nodes in the action's **Node** field in the editor; the ids above are
 
 Without the option, use the **Availability** sensor: press **Reboot**, then `wait_for_trigger` on the node's **Availability** going to `offline` and then to `online`, each with a timeout. Waiting only for `online` can finish at once because the sensor has not yet changed.
 
-The hub **Network events** entity and the bus event `ha_linksys_routers_event` fire for `wan_connected`, `wan_disconnected`, `node_online`, `node_offline`, `node_added`, `node_removed`, `firmware_update_available`, `mode_changed`, `authentication_failed`, `node_rebooted`, `wan_ip_changed`, `node_reboot_requested`, `node_backhaul_changed` and `node_firmware_updated`. A transition must be seen in two consecutive refreshes, and nothing fires for the state at startup.
+The hub **Network events** entity and the bus event `ha_linksys_routers_event` fire for `wan_connected`, `wan_disconnected`, `node_online`, `node_offline`, `node_added`, `node_removed`, `firmware_update_available`, `mode_changed`, `authentication_failed`, `node_rebooted`, `wan_ip_changed`, `node_reboot_requested`, `node_backhaul_changed`, `firmware_update_requested`, `firmware_update_started` and `node_firmware_updated`. A transition must be seen in two consecutive refreshes, and nothing fires for the state at startup.
 
 The same **Network events** entity and bus event also fire the router activity events below. Nothing fires for a run already in progress at startup.
 
@@ -166,7 +190,9 @@ The same **Network events** entity and bus event also fire the router activity e
 | `wan_ip_changed`        | The WAN (or bridge) IP address changed                                           | `detail` (the new address)                                             |
 | `node_reboot_requested` | A reboot was requested from a button or the `reboot_node` action                 | `node_name`, `node_serial`                                             |
 | `node_backhaul_changed` | A child node moved to another parent or link type (seen on two refreshes)        | `node_name`, `node_serial`, `connection_type`, `parent_name`           |
-| `node_firmware_updated` | A node reports a new installed firmware version                                  | `node_name`, `node_serial`, `detail` (new version), `previous_version` |
+| `firmware_update_requested` | An install was requested from the `update_firmware` action or the Install button | none |
+| `firmware_update_started` | The router reports an install in progress | `node_name`, `node_serial`, `detail` (offered version) |
+| `node_firmware_updated` | A node runs a new version, is online and reports no install in progress (done and ready) | `node_name`, `node_serial`, `detail` (new version), `previous_version` |
 
 The bus event's `device_id` is the device the event concerns: the node for node events and client events, the hub for router-wide events. The logbook (Activity card) lists the bus events by that `device_id`.
 

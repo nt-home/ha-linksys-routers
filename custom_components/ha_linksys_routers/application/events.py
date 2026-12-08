@@ -54,6 +54,8 @@ class EventType(StrEnum):
     NODE_REBOOT_REQUESTED = "node_reboot_requested"
     NODE_BACKHAUL_CHANGED = "node_backhaul_changed"
     NODE_FIRMWARE_UPDATED = "node_firmware_updated"
+    FIRMWARE_UPDATE_REQUESTED = "firmware_update_requested"
+    FIRMWARE_UPDATE_STARTED = "firmware_update_started"
 
 
 # Events about one node belong on that node's device page (Activity card).
@@ -67,6 +69,8 @@ NODE_SCOPED_EVENT_TYPES: frozenset[EventType] = frozenset(
         EventType.NODE_BACKHAUL_CHANGED,
         EventType.NODE_FIRMWARE_UPDATED,
         EventType.FIRMWARE_UPDATE_AVAILABLE,
+        EventType.FIRMWARE_UPDATE_REQUESTED,
+        EventType.FIRMWARE_UPDATE_STARTED,
         EventType.CLIENT_JOINED,
         EventType.CLIENT_LEFT,
     }
@@ -152,6 +156,7 @@ class EventDetector:
         self._absent: dict[str, int] = {}
         self._firmware: dict[str, str | None] = {}
         self._installed: dict[str, str] = {}
+        self._pending: dict[str, bool] = {}
         self._uplink: dict[str, _Debounced[tuple[str | None, str | None]]] = {}
         self._scan_running: bool | None = None
         self._speed_running: bool | None = None
@@ -245,6 +250,7 @@ class EventDetector:
             self._online.pop(serial, None)
             self._firmware.pop(serial, None)
             self._installed.pop(serial, None)
+            self._pending.pop(serial, None)
             self._uplink.pop(serial, None)
         return removed
 
@@ -274,23 +280,46 @@ class EventDetector:
     def _installed_events(
         self, snapshot: HubSnapshot, events: list[LinksysEvent]
     ) -> None:
-        """Emit an event when a node reports a new installed firmware version."""
+        """Emit the firmware install progress of each node.
+
+        ``firmware_update_started`` fires when the router reports an install in
+        progress. ``node_firmware_updated`` fires once the node runs a new
+        version, is online again and reports no install in progress, so it
+        means "done and ready".
+        """
         for node in snapshot.nodes:
+            status = snapshot.firmware.get(node.device_id)
+            pending = bool(status and status.update_pending)
+            was_pending = self._pending.get(node.serial)
+            self._pending[node.serial] = pending
             version = node.firmware
-            if not version:
-                continue
             previous = self._installed.get(node.serial)
-            if self._baseline and previous is not None and version != previous:
+            ready = node.online and not pending
+            if self._baseline and was_pending is False and pending:
                 events.append(
                     LinksysEvent(
-                        EventType.NODE_FIRMWARE_UPDATED,
+                        EventType.FIRMWARE_UPDATE_STARTED,
                         node.name,
                         node.serial,
-                        version,
-                        data={"previous_version": previous},
+                        status.available_version if status else None,
                     )
                 )
-            self._installed[node.serial] = version
+            if not version:
+                continue
+            if previous is None:
+                self._installed[node.serial] = version
+            elif version != previous and ready:
+                if self._baseline:
+                    events.append(
+                        LinksysEvent(
+                            EventType.NODE_FIRMWARE_UPDATED,
+                            node.name,
+                            node.serial,
+                            version,
+                            data={"previous_version": previous},
+                        )
+                    )
+                self._installed[node.serial] = version
 
     def _uplink_events(self, snapshot: HubSnapshot, events: list[LinksysEvent]) -> None:
         """Emit an event when a child node moves to another parent or link type."""

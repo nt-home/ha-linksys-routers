@@ -120,6 +120,9 @@
     },
     "rotate_secret_key": {
       "service": "mdi:key-change"
+    },
+    "update_firmware": {
+      "service": "mdi:update"
     }
   }
 }
