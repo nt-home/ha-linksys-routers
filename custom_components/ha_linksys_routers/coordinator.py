@@ -35,9 +35,11 @@ from .const import (
     DEFAULT_SLOW_INTERVAL,
     DOMAIN,
     EVENT_BUS_NAME,
+    FIRMWARE_WAIT_DEFAULT_SECONDS,
     ISSUE_ACCOUNT_LOCKED,
     MANUFACTURER,
     MAX_BACKOFF_SECONDS,
+    OPT_ALLOW_FIRMWARE_INSTALL,
     OPT_AREAS,
     OPT_CLIENT_EVENTS,
     OPT_FAST_INTERVAL,
@@ -141,6 +143,7 @@ class LinksysCoordinator(DataUpdateCoordinator[HubSnapshot]):
         self._active_until = 0.0
         self._waiting = 0
         self._tolerate_until = 0.0
+        self._firmware_until = 0.0
 
     @callback
     def async_subscribe_events(
@@ -240,6 +243,7 @@ class LinksysCoordinator(DataUpdateCoordinator[HubSnapshot]):
         if (
             self._slow is None
             or self._slow_at is None
+            or now < self._firmware_until
             or now - self._slow_at >= self._slow_seconds
         ):
             fresh = await self.client.async_fetch_slow(self.identity)
@@ -271,6 +275,11 @@ class LinksysCoordinator(DataUpdateCoordinator[HubSnapshot]):
         # Poll quickly while a scan or speed check runs so its end is seen soon.
         speed = snapshot.speed_test
         busy = bool(snapshot.channel_scan_running) or bool(speed and speed.running)
+        if now_installing := time.monotonic() < self._firmware_until:
+            if not self._firmware_in_flight(snapshot):
+                self._firmware_until = 0.0
+                now_installing = False
+            busy = busy or now_installing
         if busy:
             self._tolerate_until = time.monotonic() + ACTIVE_TOLERANCE_SECONDS
         if busy or time.monotonic() < self._active_until:
@@ -279,6 +288,14 @@ class LinksysCoordinator(DataUpdateCoordinator[HubSnapshot]):
             )
         else:
             self.update_interval = timedelta(seconds=self._fast)
+
+    @staticmethod
+    def _firmware_in_flight(snapshot: HubSnapshot) -> bool:
+        """Return True while an update is available or being installed."""
+        return any(
+            s.update_pending or s.available_version is not None
+            for s in snapshot.firmware.values()
+        ) or not all(n.online for n in snapshot.nodes)
 
     def _register_failure(self) -> None:
         self._failures += 1
@@ -493,11 +510,76 @@ class LinksysCoordinator(DataUpdateCoordinator[HubSnapshot]):
             "speed_test", self.client.async_start_speed_test, context
         )
 
+    async def async_update_firmware(
+        self,
+        context: Context | None = None,
+        *,
+        wait_timeout: float | None = None,
+    ) -> None:
+        """Install the firmware updates the router offers, on every node.
+
+        The router updates the whole mesh at once. With ``wait_timeout`` the
+        call returns only once every node is up to date and back online.
+        """
+        if not self.config_entry.options.get(OPT_ALLOW_FIRMWARE_INSTALL, False):
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="firmware_install_disabled"
+            )
+        status = self.data.firmware
+        if any(s.update_pending for s in status.values()):
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="firmware_update_running"
+            )
+        if not any(s.available_version for s in status.values()):
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="no_firmware_update"
+            )
+        limit = wait_timeout or FIRMWARE_WAIT_DEFAULT_SECONDS
+        await self._async_start(
+            "firmware_update",
+            self.client.async_update_firmware,
+            context,
+            busy_key="firmware_update_running",
+        )
+        _LOGGER.info("Firmware update requested")
+        self._firmware_until = time.monotonic() + limit
+        self._slow_at = None
+        self._fire(LinksysEvent(EventType.FIRMWARE_UPDATE_REQUESTED), context)
+        if wait_timeout is not None:
+            await self._async_wait_firmware(wait_timeout)
+
+    async def _async_wait_firmware(self, limit: float) -> None:
+        """Wait until no update is pending or available and every node is back."""
+        done: asyncio.Future[None] = self.hass.loop.create_future()
+
+        @callback
+        def _check() -> None:
+            if (
+                self.last_update_success
+                and not self._firmware_in_flight(self.data)
+                and not done.done()
+            ):
+                done.set_result(None)
+
+        unsubscribe = self.async_add_listener(_check)
+        try:
+            await asyncio.wait_for(done, limit)
+        except TimeoutError as exc:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="firmware_wait_timeout",
+                translation_placeholders={"seconds": str(int(limit))},
+            ) from exc
+        finally:
+            unsubscribe()
+
     async def _async_start(
         self,
         name: str,
         start: Callable[[], Awaitable[None]],
         context: Context | None,
+        *,
+        busy_key: str = "channel_scan_running",
     ) -> None:
         entry_id = self.config_entry.entry_id
         user_id = _user_of(context)
@@ -511,7 +593,7 @@ class LinksysCoordinator(DataUpdateCoordinator[HubSnapshot]):
             ) from exc
         except OperationInProgressError as exc:
             raise HomeAssistantError(
-                translation_domain=DOMAIN, translation_key="channel_scan_running"
+                translation_domain=DOMAIN, translation_key=busy_key
             ) from exc
         except UnknownActionError as exc:
             raise HomeAssistantError(

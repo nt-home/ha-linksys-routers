@@ -73,6 +73,7 @@ ACTION_UPNP_SETTINGS = f"{JNAP_BASE}routerupnp/GetUPnPSettings"
 SERVICE_ROUTER = "router/Router"
 SERVICE_GUEST = "guestnetwork/GuestNetwork"
 SERVICE_UPNP = "routerupnp/RouterUPnP"
+ACTION_FIRMWARE_UPDATE = f"{JNAP_BASE}nodes/firmwareupdate/UpdateFirmwareNow"
 ACTION_REBOOT = f"{JNAP_BASE}core/Reboot"
 ACTION_REBOOT_NODE = f"{JNAP_BASE}core/Reboot2"
 
@@ -252,6 +253,10 @@ class LinksysClient:
             await self._reboot(node)
         except CannotConnectError:
             _LOGGER.debug("Connection dropped while rebooting; treating as success")
+
+    async def async_update_firmware(self) -> None:
+        """Install the available firmware; the router updates every node."""
+        await self._transport.async_call(ACTION_FIRMWARE_UPDATE, {"onlyCheck": False})
 
     async def async_start_channel_scan(self) -> None:
         """Start Channel Finder (auto channel selection) on the mesh."""

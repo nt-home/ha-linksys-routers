@@ -15,12 +15,16 @@ from .application.audit import audit
 from .application.credentials import async_rotate_key
 from .const import (
     DOMAIN,
+    FIRMWARE_WAIT_DEFAULT_SECONDS,
+    FIRMWARE_WAIT_MAX_SECONDS,
+    FIRMWARE_WAIT_MIN_SECONDS,
     REBOOT_WAIT_DEFAULT_SECONDS,
     REBOOT_WAIT_MAX_SECONDS,
     REBOOT_WAIT_MIN_SECONDS,
     SERVICE_REBOOT_NODE,
     SERVICE_REFRESH_NOW,
     SERVICE_ROTATE_KEY,
+    SERVICE_UPDATE_FIRMWARE,
 )
 from .domain.errors import SecretUnavailableError
 
@@ -44,6 +48,20 @@ _REBOOT_SCHEMA = probatio.Schema(
         ),
     }
 )
+_UPDATE_SCHEMA = probatio.Schema(
+    {
+        probatio.Required(ATTR_DEVICE_ID): probatio.All(cv.ensure_list, [cv.string]),
+        probatio.Optional(ATTR_WAIT, default=False): cv.boolean,
+        probatio.Optional(
+            ATTR_TIMEOUT, default=FIRMWARE_WAIT_DEFAULT_SECONDS
+        ): probatio.All(
+            probatio.Coerce(int),
+            probatio.Range(
+                min=FIRMWARE_WAIT_MIN_SECONDS, max=FIRMWARE_WAIT_MAX_SECONDS
+            ),
+        ),
+    }
+)
 
 
 def _loaded_coordinators(hass: HomeAssistant) -> list[LinksysCoordinator]:
@@ -51,7 +69,8 @@ def _loaded_coordinators(hass: HomeAssistant) -> list[LinksysCoordinator]:
     return [e.runtime_data for e in entries]
 
 
-async def _async_reboot_node(call: ServiceCall) -> None:
+def _resolve_targets(call: ServiceCall) -> list[tuple[LinksysCoordinator, str]]:
+    """Map the selected devices to their coordinator and node serial."""
     hass = call.hass
     registry = dr.async_get(hass)
     coordinators = _loaded_coordinators(hass)
@@ -71,6 +90,11 @@ async def _async_reboot_node(call: ServiceCall) -> None:
                 translation_domain=DOMAIN, translation_key="unknown_node"
             )
         targets.append((coordinator, serial))
+    return targets
+
+
+async def _async_reboot_node(call: ServiceCall) -> None:
+    targets = _resolve_targets(call)
     wait = call.data[ATTR_WAIT]
     timeout = call.data[ATTR_TIMEOUT] if wait else None
     # Reboot every node at once and wait for all of them together, so the
@@ -79,6 +103,23 @@ async def _async_reboot_node(call: ServiceCall) -> None:
         *(
             c.async_reboot_node(s, call.context, wait_timeout=timeout)
             for c, s in targets
+        ),
+        return_exceptions=True,
+    )
+    for result in results:
+        if isinstance(result, Exception):
+            raise result
+
+
+async def _async_update_firmware(call: ServiceCall) -> None:
+    # The router updates the whole mesh, so each router is asked once even when
+    # several of its nodes are selected.
+    coordinators = {id(c): c for c, _ in _resolve_targets(call)}.values()
+    timeout = call.data[ATTR_TIMEOUT] if call.data[ATTR_WAIT] else None
+    results = await asyncio.gather(
+        *(
+            c.async_update_firmware(call.context, wait_timeout=timeout)
+            for c in coordinators
         ),
         return_exceptions=True,
     )
@@ -111,6 +152,9 @@ def async_register_actions(hass: HomeAssistant) -> None:
     """Register every action, all administrator only."""
     async_register_admin_service(
         hass, DOMAIN, SERVICE_REBOOT_NODE, _async_reboot_node, _REBOOT_SCHEMA
+    )
+    async_register_admin_service(
+        hass, DOMAIN, SERVICE_UPDATE_FIRMWARE, _async_update_firmware, _UPDATE_SCHEMA
     )
     async_register_admin_service(hass, DOMAIN, SERVICE_REFRESH_NOW, _async_refresh_now)
     async_register_admin_service(hass, DOMAIN, SERVICE_ROTATE_KEY, _async_rotate_key)

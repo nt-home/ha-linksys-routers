@@ -57,6 +57,7 @@ from .const import (
     MAX_SLOW_INTERVAL,
     MIN_FAST_INTERVAL,
     MIN_SLOW_INTERVAL,
+    OPT_ALLOW_FIRMWARE_INSTALL,
     OPT_AREAS,
     OPT_CLIENT_EVENTS,
     OPT_CONSIDER_HOME,
@@ -95,6 +96,7 @@ _LOGGER = logging.getLogger(__name__)
 SECTION_REFRESH = "refresh"
 SECTION_NODES = "nodes"
 SECTION_PRESENCE = "presence"
+SECTION_FIRMWARE = "firmware"
 
 _PASSWORD = TextSelector(
     TextSelectorConfig(type=TextSelectorType.PASSWORD, autocomplete="current-password")
@@ -543,6 +545,17 @@ class LinksysOptionsFlow(OptionsFlowWithReload):
         schema[probatio.Required(SECTION_PRESENCE)] = section(
             probatio.Schema(presence), {"collapsed": True}
         )
+        schema[probatio.Optional(SECTION_FIRMWARE)] = section(
+            probatio.Schema(
+                {
+                    probatio.Optional(
+                        OPT_ALLOW_FIRMWARE_INSTALL,
+                        default=opts.get(OPT_ALLOW_FIRMWARE_INSTALL, False),
+                    ): BooleanSelector()
+                }
+            ),
+            {"collapsed": True},
+        )
         return self.async_show_form(step_id="init", data_schema=probatio.Schema(schema))
 
     def _node_fields(
@@ -589,6 +602,7 @@ class LinksysOptionsFlow(OptionsFlowWithReload):
         prior = self.config_entry.options
         refresh = user_input.get(SECTION_REFRESH, {})
         presence = user_input.get(SECTION_PRESENCE, {})
+        firmware = user_input.get(SECTION_FIRMWARE, {})
         mesh = user_input.get(SECTION_NODES, {})
         options: dict[str, Any] = {
             OPT_FAST_INTERVAL: int(refresh[OPT_FAST_INTERVAL]),
@@ -602,6 +616,7 @@ class LinksysOptionsFlow(OptionsFlowWithReload):
                 presence.get(OPT_CONSIDER_HOME, DEFAULT_CONSIDER_HOME)
             ),
             OPT_AREAS: self._merge_areas(mesh, nodes),
+            OPT_ALLOW_FIRMWARE_INSTALL: firmware.get(OPT_ALLOW_FIRMWARE_INSTALL, False),
         }
         children = [n for n in nodes if n.role is NodeRole.CHILD]
         if children:

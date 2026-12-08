@@ -37,6 +37,7 @@ OPT_TRACKED_CLIENTS = "tracked_clients"
 OPT_TRACK_ALL = "track_all_clients"
 OPT_CONSIDER_HOME = "consider_home"
 OPT_CLIENT_EVENTS = "client_events"
+OPT_ALLOW_FIRMWARE_INSTALL = "allow_firmware_install"
 
 DEFAULT_FAST_INTERVAL = 60
 MIN_FAST_INTERVAL = 15
@@ -53,6 +54,10 @@ REBOOT_WAIT_DEFAULT_SECONDS = 300
 REBOOT_WAIT_MIN_SECONDS = 30
 REBOOT_WAIT_MAX_SECONDS = 1800
 REBOOT_OFFLINE_GRACE_SECONDS = 120
+# Waiting for a firmware install to finish: default and allowed timeout.
+FIRMWARE_WAIT_DEFAULT_SECONDS = 1200
+FIRMWARE_WAIT_MIN_SECONDS = 60
+FIRMWARE_WAIT_MAX_SECONDS = 3600
 ACTIVE_POLL_SECONDS = 5
 ACTIVE_GRACE_SECONDS = 30
 # The hub can stop answering while it runs a speed check or channel scan.
@@ -60,6 +65,7 @@ ACTIVE_TOLERANCE_SECONDS = 300
 
 EVENT_BUS_NAME = "ha_linksys_routers_event"
 SERVICE_REBOOT_NODE = "reboot_node"
+SERVICE_UPDATE_FIRMWARE = "update_firmware"
 SERVICE_REFRESH_NOW = "refresh_now"
 SERVICE_ROTATE_KEY = "rotate_secret_key"
 

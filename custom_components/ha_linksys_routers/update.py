@@ -1,11 +1,16 @@
-"""Update platform: firmware status per node (read-only)."""
+"""Update platform: firmware status per node, with opt-in install."""
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
-from homeassistant.components.update import UpdateDeviceClass, UpdateEntity
+from homeassistant.components.update import (
+    UpdateDeviceClass,
+    UpdateEntity,
+    UpdateEntityFeature,
+)
 
+from .const import OPT_ALLOW_FIRMWARE_INSTALL
 from .entity import LinksysEntity, async_add_node_entities
 
 if TYPE_CHECKING:
@@ -32,6 +37,35 @@ class LinksysFirmwareUpdate(LinksysEntity, UpdateEntity):
     def entity_picture(self) -> str | None:
         """Show the standard icon like every other entity, not the brand picture."""
         return None
+
+    @property
+    def supported_features(self) -> UpdateEntityFeature:
+        """Offer install only when the owner allowed it in the options."""
+        options = self.coordinator.config_entry.options
+        if options.get(OPT_ALLOW_FIRMWARE_INSTALL, False):
+            return UpdateEntityFeature.INSTALL | UpdateEntityFeature.PROGRESS
+        return UpdateEntityFeature(0)
+
+    @property
+    def in_progress(self) -> bool:
+        """Return True while the router installs firmware on this node."""
+        node = self.node
+        status = None if node is None else self.snapshot.firmware.get(node.device_id)
+        return bool(status and status.update_pending)
+
+    @property
+    def update_percentage(self) -> int | None:
+        """Return the install progress reported by the router."""
+        node = self.node
+        status = None if node is None else self.snapshot.firmware.get(node.device_id)
+        return status.progress_percent if status and status.update_pending else None
+
+    async def async_install(
+        self, version: str | None, backup: bool, **kwargs: Any
+    ) -> None:
+        """Install the offered firmware; the router updates every node at once."""
+        await self.async_require_admin()
+        await self.coordinator.async_update_firmware(self._context)
 
     @property
     def installed_version(self) -> str | None:

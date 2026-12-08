@@ -340,9 +340,16 @@ def map_firmware(output: Mapping[str, Any]) -> dict[str, FirmwareStatus]:
         version = (
             _str(update.get("firmwareVersion")) if isinstance(update, dict) else None
         )
+        pending = item.get("pendingOperation")
+        percent = (
+            _num(pending.get("progressPercent")) if isinstance(pending, dict) else None
+        )
         result[device_id] = FirmwareStatus(
             available_version=version,
-            update_pending=isinstance(item.get("pendingOperation"), dict),
+            update_pending=isinstance(pending, dict),
+            progress_percent=(
+                None if percent is None else max(0, min(100, int(percent)))
+            ),
         )
     return result
 

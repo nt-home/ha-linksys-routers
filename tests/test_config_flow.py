@@ -29,6 +29,7 @@ from custom_components.ha_linksys_routers.const import (
     CONF_PINNED_FINGERPRINT,
     CONF_USE_SSL,
     DOMAIN,
+    OPT_ALLOW_FIRMWARE_INSTALL,
     OPT_AREAS,
     OPT_CLIENT_EVENTS,
     OPT_CONSIDER_HOME,
@@ -630,7 +631,8 @@ async def test_options_flow_full(
     assert form["type"] is FlowResultType.FORM
     assert form["step_id"] == "init"
     cards = _cards(form)
-    assert list(cards) == ["nodes", "refresh", "presence"]
+    assert list(cards) == ["nodes", "refresh", "presence", "firmware"]
+    assert cards["firmware"][OPT_ALLOW_FIRMWARE_INSTALL].default() is False
     assert set(cards["refresh"]) == {OPT_FAST_INTERVAL, OPT_SLOW_INTERVAL}
     # The primary node has no remove switch; child nodes do, default off.
     mesh = cards["nodes"]
@@ -696,6 +698,7 @@ async def test_options_flow_full(
                 OPT_TRACKED_CLIENTS: ["aa:bb:cc:00:00:01"],
                 OPT_CONSIDER_HOME: 120,
             },
+            "firmware": {OPT_ALLOW_FIRMWARE_INSTALL: True},
         },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -707,6 +710,7 @@ async def test_options_flow_full(
         OPT_TRACK_ALL: False,
         OPT_TRACKED_CLIENTS: ["aa:bb:cc:00:00:01"],
         OPT_CONSIDER_HOME: 120,
+        OPT_ALLOW_FIRMWARE_INSTALL: True,
         OPT_AREAS: {CHILD_2: den.id, CHILD_3: cellar.id},
         OPT_INCLUDED_CHILDREN: [CHILD_2],
     }
@@ -730,7 +734,8 @@ async def test_options_flow_full(
     # be brought back; an unchanged name is not stored as a user name.
     form = await hass.config_entries.options.async_init(mock_entry.entry_id)
     cards = _cards(form)
-    assert list(cards) == ["nodes", "refresh", "presence"]
+    assert list(cards) == ["nodes", "refresh", "presence", "firmware"]
+    assert cards["firmware"][OPT_ALLOW_FIRMWARE_INSTALL].default() is True
     assert cards["nodes"][_k(LABEL_3, "Remove node")].default() is True
     assert cards["nodes"][_k(LABEL_1, "Name")].default() == "Hall hub"
     suggested = {
@@ -808,7 +813,7 @@ async def test_options_flow_without_runtime_data(
     entry.add_to_hass(hass)
     form = await hass.config_entries.options.async_init(entry.entry_id)
     cards = _cards(form)
-    assert list(cards) == ["refresh", "presence"]
+    assert list(cards) == ["refresh", "presence", "firmware"]
     assert OPT_TRACKED_CLIENTS not in cards["presence"]
     result = await hass.config_entries.options.async_configure(
         form["flow_id"],
@@ -846,7 +851,7 @@ async def test_options_form_serialises_for_the_frontend(
     fields = probatio.to_field_list(
         form["data_schema"], custom_serializer=cv.custom_serializer
     )
-    assert [f["name"] for f in fields] == ["nodes", "refresh", "presence"]
+    assert [f["name"] for f in fields] == ["nodes", "refresh", "presence", "firmware"]
     assert all(f["type"] == "expandable" for f in fields)
     nodes = next(f for f in fields if f["name"] == "nodes")
     # Home Assistant does not support nesting sections, so every field is flat.

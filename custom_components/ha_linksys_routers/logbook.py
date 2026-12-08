@@ -18,29 +18,32 @@ if TYPE_CHECKING:
 HUB_LABEL = "Linksys Routers"
 MAX_TEXT = 64
 
-# Fixed sentences; the device name comes first, so each reads "<name> <message>".
+# Fixed sentences shown beside the device name. Each starts with a capital
+# letter (sentence case); a template that starts with a client name keeps it.
 _MESSAGES: dict[str, str] = {
-    EventType.WAN_CONNECTED: "internet connection restored",
-    EventType.WAN_DISCONNECTED: "internet connection lost",
+    EventType.WAN_CONNECTED: "Internet connection restored",
+    EventType.WAN_DISCONNECTED: "Internet connection lost",
     EventType.WAN_IP_CHANGED: "WAN IP address changed",
-    EventType.NODE_ONLINE: "came back online",
-    EventType.NODE_OFFLINE: "went offline",
-    EventType.NODE_REBOOTED: "restarted",
-    EventType.NODE_REBOOT_REQUESTED: "restart requested",
-    EventType.NODE_ADDED: "joined the mesh",
-    EventType.NODE_REMOVED: "left the mesh",
-    EventType.MODE_CHANGED: "operating mode changed to {detail}",
-    EventType.AUTHENTICATION_FAILED: "sign-in to the router failed",
-    EventType.FIRMWARE_UPDATE_AVAILABLE: "firmware {detail} available",
-    EventType.NODE_FIRMWARE_UPDATED: "updated to firmware {detail}",
-    EventType.NODE_BACKHAUL_CHANGED: "connection to the mesh changed{via}",
+    EventType.NODE_ONLINE: "Came back online",
+    EventType.NODE_OFFLINE: "Went offline",
+    EventType.NODE_REBOOTED: "Restarted",
+    EventType.NODE_REBOOT_REQUESTED: "Restart requested",
+    EventType.NODE_ADDED: "Joined the mesh",
+    EventType.NODE_REMOVED: "Left the mesh",
+    EventType.MODE_CHANGED: "Operating mode changed to {detail}",
+    EventType.AUTHENTICATION_FAILED: "Sign-in to the router failed",
+    EventType.FIRMWARE_UPDATE_AVAILABLE: "Firmware {detail} available",
+    EventType.NODE_FIRMWARE_UPDATED: "Updated to firmware {detail}",
+    EventType.FIRMWARE_UPDATE_REQUESTED: "Firmware update requested",
+    EventType.FIRMWARE_UPDATE_STARTED: "Firmware update{to_version} started",
+    EventType.NODE_BACKHAUL_CHANGED: "Connection to the mesh changed{via}",
     EventType.CLIENT_JOINED: "{client} connected",
     EventType.CLIENT_LEFT: "{client} disconnected",
-    EventType.CHANNEL_SCAN_STARTED: "channel scan started",
-    EventType.CHANNEL_SCAN_COMPLETED: "channel scan completed",
-    EventType.SPEED_TEST_STARTED: "speed check started",
-    EventType.SPEED_TEST_COMPLETED: "speed check completed{result}",
-    EventType.SPEED_TEST_FAILED: "speed check failed{detail_paren}",
+    EventType.CHANNEL_SCAN_STARTED: "Channel scan started",
+    EventType.CHANNEL_SCAN_COMPLETED: "Channel scan completed",
+    EventType.SPEED_TEST_STARTED: "Speed check started",
+    EventType.SPEED_TEST_COMPLETED: "Speed check completed{result}",
+    EventType.SPEED_TEST_FAILED: "Speed check failed{detail_paren}",
 }
 
 
@@ -75,6 +78,7 @@ def describe(data: Mapping[str, Any]) -> dict[str, str]:
     message = template.format(
         detail=detail,
         client=_clean(data.get("client_name") or "") or "A client",
+        to_version=f" to {detail}" if detail else "",
         via=f" (now through {parent})" if parent else "",
         result=_speed_result(data),
         detail_paren=f" ({detail})" if detail else "",

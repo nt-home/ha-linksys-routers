@@ -4,6 +4,22 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-12-08
+
+### Added
+
+- Firmware install progress events for automations on every supported router: `firmware_update_requested` when an install is requested from Home Assistant and `firmware_update_started` when the router reports an install in progress; `node_firmware_updated` now fires only once the node runs the new version, is online and reports no install in progress, so it means "done and ready"
+- `ha_linksys_routers.update_firmware` action (administrators only) and an **Install** button on the firmware update entities, using `nodes/firmwareupdate/UpdateFirmwareNow`; the router updates every node at once. The action option **Wait for completion** (with **Timeout**) finishes only once every node is updated and back online, so a notification step runs after the update
+- **Allow firmware installs** option (off by default) in a new **Firmware** card of the integration options; installs are refused until it is on
+- Install progress (`in_progress` and `update_percentage`) on the firmware update entities from the router's pending operation
+- While an install runs, the refresh runs every 5 s and reads the firmware status each time
+- Requirements REQ-MON-12 to REQ-MON-14 in the product requirements, an automation example in the README, and emulator and tests for the install, progress and events
+
+### Changed
+
+- Activity (logbook) messages use sentence case, for example "Restart requested" and "Channel scan completed" instead of "restart requested" and "channel scan completed"
+- The **Node firmware updated** event label reads **Firmware update completed**
+
 ## [3.0.0] - 2026-12-07
 
 ### Added

@@ -23,3 +23,26 @@ reboot_node:
           mode: box
 refresh_now:
 rotate_secret_key:
+update_firmware:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          multiple: true
+          integration: ha_linksys_routers
+    wait_for_online:
+      required: false
+      default: false
+      selector:
+        boolean:
+    timeout:
+      required: false
+      default: 1200
+      selector:
+        number:
+          min: 60
+          max: 3600
+          step: 60
+          unit_of_measurement: s
+          mode: box

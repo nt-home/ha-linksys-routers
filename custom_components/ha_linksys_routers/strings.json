@@ -111,6 +111,16 @@
               "tracked_clients": "Clients that get an enabled presence tracker.",
               "consider_home": "How long a client stays home after it disconnects."
             }
+          },
+          "firmware": {
+            "name": "Firmware",
+            "description": "Let Home Assistant install firmware updates. The router then updates every node at once and restarts them.",
+            "data": {
+              "allow_firmware_install": "Allow firmware installs"
+            },
+            "data_description": {
+              "allow_firmware_install": "Turns on the install button of the firmware update entities and the Update firmware action. Off by default."
+            }
           }
         }
       }
@@ -167,6 +177,18 @@
     },
     "certificate_changed": {
       "message": "The router presented a different certificate than the pinned one. Reconfigure the integration to pin the new certificate."
+    },
+    "firmware_install_disabled": {
+      "message": "Firmware installs are turned off. Turn on Allow firmware installs in the integration options."
+    },
+    "firmware_update_running": {
+      "message": "A firmware update is already running."
+    },
+    "no_firmware_update": {
+      "message": "The router reports no firmware update to install."
+    },
+    "firmware_wait_timeout": {
+      "message": "The firmware update did not finish within {seconds} seconds."
     }
   },
   "issues": {
@@ -243,7 +265,9 @@
               "speed_test_failed": "Speed check failed",
               "node_reboot_requested": "Node restart requested",
               "node_backhaul_changed": "Node connection changed",
-              "node_firmware_updated": "Node firmware updated"
+              "node_firmware_updated": "Firmware update completed",
+              "firmware_update_requested": "Firmware update requested",
+              "firmware_update_started": "Firmware update started"
             }
           }
         }
@@ -401,6 +425,24 @@
     "rotate_secret_key": {
       "name": "Rotate encryption key",
       "description": "Creates a new key for the stored admin passwords and re-encrypts them. The previous key is kept for a day, then removed. Administrators only; this also happens automatically once a year."
+    },
+    "update_firmware": {
+      "name": "Update firmware",
+      "description": "Installs the firmware updates the router offers. The router updates every node of the mesh and restarts them. Requires Allow firmware installs in the integration options. Turn on Wait for completion to continue only once every node is updated and back online.",
+      "fields": {
+        "device_id": {
+          "name": "Router or node",
+          "description": "Any device of the router to update."
+        },
+        "wait_for_online": {
+          "name": "Wait for completion",
+          "description": "Wait until the update is installed and every node is back online before the action finishes, so later steps (such as a notification) run after the update."
+        },
+        "timeout": {
+          "name": "Timeout",
+          "description": "How long to wait, in seconds, before the action fails. Only used with Wait for completion."
+        }
+      }
     }
   }
 }
