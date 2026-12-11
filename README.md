@@ -288,6 +288,10 @@ automation:
           entity_id: button.living_room_reboot
 ```
 
+## Development with Claude Code
+
+[`CLAUDE.md`](CLAUDE.md) sets the working rules for Claude Code in this repository. It points to the documents in `docs/`, which define the product, and it lists the quality gates a change must pass. The topic rules live in [`.claude/rules/`](.claude/rules/), one file per topic, covering layer architecture, async and concurrency, secrets and cryptography, input validation, testing, and the git and release workflow.
+
 ## Contributing
 
 Contributions are welcome. Fork the [repository](https://github.com/nt-home/ha-linksys-routers), create a branch, make your changes, and open a pull request.

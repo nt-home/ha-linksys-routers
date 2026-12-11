@@ -4,6 +4,18 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [3.1.1] - 2026-12-11
+
+### Added
+
+- Claude Code working rules in `CLAUDE.md`, pointing to the `docs/` source of truth, the quality gates and the definition of done
+- Fifteen topic rule files in `.claude/rules/`, covering layer architecture, async and concurrency, secrets and cryptography, input validation, testing, and the git and release workflow
+- A **Development with Claude Code** section in the README that links to `CLAUDE.md` and the rule files
+
+### Changed
+
+- `hacs.json` publishes a zip release named `ha_linksys_routers.zip`
+
 ## [3.1.0] - 2026-12-08
 
 ### Added
@@ -373,7 +385,9 @@ First stable release.
 - `reboot_node` and `refresh_now` actions, redacted diagnostics, repair issue for locked admin accounts.
 - Emulated JNAP router test harness (router mode, bridge mode, self-signed HTTPS, failure modes).
 
-[Unreleased]: https://github.com/nt-home/ha-linksys-routers/compare/v3.0.0...HEAD
+[Unreleased]: https://github.com/nt-home/ha-linksys-routers/compare/v3.1.1...HEAD
+[3.1.1]: https://github.com/nt-home/ha-linksys-routers/compare/v3.1.0...v3.1.1
+[3.1.0]: https://github.com/nt-home/ha-linksys-routers/compare/v3.0.0...v3.1.0
 [3.0.0]: https://github.com/nt-home/ha-linksys-routers/compare/v2.0.2...v3.0.0
 [2.0.2]: https://github.com/nt-home/ha-linksys-routers/compare/v2.0.1...v2.0.2
 [2.0.1]: https://github.com/nt-home/ha-linksys-routers/compare/v2.0.0...v2.0.1

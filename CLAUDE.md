@@ -12,7 +12,7 @@ The documents in `docs/` define the product. Follow them strictly. Read the rele
 | Repo layout, build order, tests, CI gates, release (REL-1), rollback | `docs/instructions/technical.implementation.instructions.md`           |
 | Layers, dependency rule, data flow, coordinator                      | `docs/requirements/layer.architecture.requirements.instructions.md`    |
 | Security requirements SR-001..SR-026, trust boundaries               | `docs/requirements/security.architecture.requirements.instructions.md` |
-| Stack, modules, APIs, performance, compliance                        | `docs/requirements/technical.requirements.instructions.md.md`          |
+| Stack, modules, APIs, performance, compliance                        | `docs/requirements/technical.requirements.instructions.md`          |
 | Product scope (when present)                                         | `docs/requirements/product.requirements.instructions.md`               |
 
 Precedence: security requirements win on security matters; otherwise the more specific document wins. If a document is silent or contradictory, stop, state the gap, and ask; never invent a requirement. Record deviations as a decision and update the document in the same change. Also read `docs/discovery/` if present.
@@ -72,7 +72,7 @@ Layout for each repository: `custom_components/<domain>/` (all runtime files, on
 
 ## Coding standards (summary of `coding.instructions.md`)
 
-- Python 3.14+, full type annotations, `mypy` strict. Google-style docstrings on every module, class and function. Names: snake*case, PascalCase classes, UPPER_SNAKE constants in `const.py`, `async*` prefix for coroutines.
+- Python 3.14+, full type annotations, `mypy` strict. Google-style docstrings on every module, class and function. Names: snake_case, PascalCase classes, UPPER_SNAKE constants in `const.py`, `async_` prefix for coroutines.
 - One task per function; early returns; no commented-out code; no magic values; no duplication (CI-001..CI-022).
 - Catch only expected exceptions with small `try` blocks; the bare final handler belongs only in the last config-flow step (CI-012). Fail closed on auth/integrity errors.
 - Suppress a lint finding only inline and with a reason (CI-050). Never blanket-disable.
@@ -95,9 +95,22 @@ mypy custom_components
 pylint custom_components
 pytest --cov-fail-under=95
 coverage report --include="*/domain/*,*/application/*" --fail-under=90
+coverage report --include="*/config_flow.py,*/diagnostics.py" --fail-under=100
 pytest -m security --no-cov
+pytest tests/test_architecture.py --no-cov
 pip-audit
 ```
+
+Before a release, and when a change touches refresh or event-loop code, also run:
+
+```bash
+pytest -m "perf or soak" --no-cov
+python -X dev -m pytest --no-cov
+pip-audit -r runtime-requirements.txt
+actionlint .github/workflows/*.yml   # when a workflow file changed
+```
+
+Run the six static checks in "SEC-CHECK" of the implementation instructions before a release and after a change to credentials, logging or networking. The first failing gate stops the sequence.
 
 All must pass with zero findings. hassfest and the HACS validation run in CI; keep `manifest.json`, `quality_scale.yaml` (every rule `done` or `exempt` with a reason) and `hacs.json` valid. If a command differs in the project's `pyproject.toml` or CI workflow, the project file wins and this list is updated.
 
