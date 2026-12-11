@@ -1,4 +1,4 @@
-pytest-homeassistant==2026.11.3
+pytest-homeassistant==2026.12.1
 ruff==0.17.6
 mypy==2.4.1
 pylint==4.1.4
