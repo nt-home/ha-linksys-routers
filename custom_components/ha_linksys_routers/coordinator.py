@@ -8,6 +8,7 @@ import random
 import time
 from dataclasses import replace
 from datetime import timedelta
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -19,6 +20,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 from .application.audit import audit
 from .application.events import (
+    ABSENT_REMOVE_SECONDS,
     NODE_SCOPED_EVENT_TYPES,
     EventDetector,
     EventType,
@@ -35,6 +37,7 @@ from .const import (
     DEFAULT_SLOW_INTERVAL,
     DOMAIN,
     EVENT_BUS_NAME,
+    FIRMWARE_CHECK_WAIT_SECONDS,
     FIRMWARE_WAIT_DEFAULT_SECONDS,
     ISSUE_ACCOUNT_LOCKED,
     MANUFACTURER,
@@ -47,6 +50,8 @@ from .const import (
     OPT_SLOW_INTERVAL,
     REBOOT_COOLDOWN_SECONDS,
     REBOOT_OFFLINE_GRACE_SECONDS,
+    SETTING_DFS,
+    SETTING_UPNP,
 )
 from .domain.catalog import full_name
 from .domain.errors import (
@@ -135,7 +140,8 @@ class LinksysCoordinator(DataUpdateCoordinator[HubSnapshot]):
         self.all_nodes: tuple[Node, ...] = ()
         self._failures = 0
         self._detector = EventDetector(
-            track_clients=bool(entry.options.get(OPT_CLIENT_EVENTS, False))
+            track_clients=bool(entry.options.get(OPT_CLIENT_EVENTS, False)),
+            absent_seconds=ABSENT_REMOVE_SECONDS,
         )
         self._event_listeners: list[Callable[[LinksysEvent], None]] = []
         self._reboot_at: dict[str, float] = {}
@@ -144,6 +150,7 @@ class LinksysCoordinator(DataUpdateCoordinator[HubSnapshot]):
         self._waiting = 0
         self._tolerate_until = 0.0
         self._firmware_until = 0.0
+        self._check_until = 0.0
 
     @callback
     def async_subscribe_events(
@@ -161,6 +168,11 @@ class LinksysCoordinator(DataUpdateCoordinator[HubSnapshot]):
     async def _async_update_data(self) -> HubSnapshot:
         try:
             fast = await self.client.async_fetch_fast(self.identity)
+            if self._failures:
+                # The hub was away (a restart, for one): read its uptime now,
+                # so a restart is reported when the hub returns and not up to
+                # a slow interval later.
+                self._slow_at = None
             slow = await self._async_slow()
         except InvalidAuthError as exc:
             audit("authentication", "failure", self.config_entry.entry_id)
@@ -244,6 +256,7 @@ class LinksysCoordinator(DataUpdateCoordinator[HubSnapshot]):
             self._slow is None
             or self._slow_at is None
             or now < self._firmware_until
+            or now < self._check_until
             or now - self._slow_at >= self._slow_seconds
         ):
             fresh = await self.client.async_fetch_slow(self.identity)
@@ -548,6 +561,63 @@ class LinksysCoordinator(DataUpdateCoordinator[HubSnapshot]):
         if wait_timeout is not None:
             await self._async_wait_firmware(wait_timeout)
 
+    async def async_check_firmware(self, context: Context | None = None) -> None:
+        """Ask the router to look for new firmware, without installing it.
+
+        The result shows in the firmware entities and as a
+        ``firmware_check_completed`` event once the router reports it.
+        """
+        if any(s.update_pending for s in self.data.firmware.values()):
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="firmware_update_running"
+            )
+        self._slow_at = None  # the refresh after the request reads the new stamp
+        await self._async_start(
+            "firmware_check",
+            self.client.async_check_firmware,
+            context,
+            busy_key="firmware_update_running",
+            requested=LinksysEvent(EventType.FIRMWARE_CHECK_REQUESTED),
+            refresh_now=True,
+        )
+        _LOGGER.info("Firmware check requested")
+        # Read the router's answer on every quick refresh for a short while.
+        now = time.monotonic()
+        self._check_until = now + FIRMWARE_CHECK_WAIT_SECONDS
+        self._active_until = max(self._active_until, self._check_until)
+
+    async def async_set_setting(
+        self, setting: str, enabled: bool, context: Context | None = None
+    ) -> None:
+        """Switch UPnP or DFS on the router, when the router reports it."""
+        settings = self.data.settings
+        if setting == SETTING_UPNP:
+            start = partial(self.client.async_set_upnp, enabled)
+            known = settings is not None and settings.upnp_enabled is not None
+        elif setting == SETTING_DFS:
+            start = partial(self.client.async_set_dfs, enabled)
+            known = settings is not None and settings.dfs_enabled is not None
+        else:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="not_supported"
+            )
+        if not known:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="not_supported"
+            )
+        self._slow_at = None  # the refresh after the write re-reads the settings
+        await self._async_start(
+            f"set_{setting}",
+            start,
+            context,
+            requested=LinksysEvent(
+                EventType.SETTING_CHANGE_REQUESTED,
+                detail="enabled" if enabled else "disabled",
+                data={"setting": setting},
+            ),
+            refresh_now=True,
+        )
+
     async def _async_wait_firmware(self, limit: float) -> None:
         """Wait until no update is pending or available and every node is back."""
         done: asyncio.Future[None] = self.hass.loop.create_future()
@@ -580,6 +650,8 @@ class LinksysCoordinator(DataUpdateCoordinator[HubSnapshot]):
         context: Context | None,
         *,
         busy_key: str = "channel_scan_running",
+        requested: LinksysEvent | None = None,
+        refresh_now: bool = False,
     ) -> None:
         entry_id = self.config_entry.entry_id
         user_id = _user_of(context)
@@ -605,8 +677,15 @@ class LinksysCoordinator(DataUpdateCoordinator[HubSnapshot]):
                 translation_domain=DOMAIN, translation_key="start_failed"
             ) from exc
         audit(name, "success", entry_id, user_id)
+        if requested is not None:
+            # Before the refresh below, so the request reads before its effect.
+            self._fire(requested, context)
         # The hub may take a moment to report the run: keep polling briefly.
         self._active_until = time.monotonic() + ACTIVE_GRACE_SECONDS
         self._tolerate_until = time.monotonic() + ACTIVE_TOLERANCE_SECONDS
         self.update_interval = timedelta(seconds=min(self._fast, ACTIVE_POLL_SECONDS))
-        await self.async_request_refresh()
+        if refresh_now:
+            # A switch must show the new value at once, not after the debounce.
+            await self.async_refresh()
+        else:
+            await self.async_request_refresh()

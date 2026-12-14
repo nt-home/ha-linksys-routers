@@ -29,6 +29,15 @@ class HubPort(Protocol):
     async def async_update_firmware(self) -> None:
         """Install every firmware update the router reports as available."""
 
+    async def async_check_firmware(self) -> None:
+        """Ask the router to look for new firmware without installing it."""
+
+    async def async_set_upnp(self, enabled: bool) -> None:
+        """Switch UPnP on or off, keeping the router's other UPnP flags."""
+
+    async def async_set_dfs(self, enabled: bool) -> None:
+        """Switch DFS channels on or off."""
+
     async def async_start_channel_scan(self) -> None:
         """Start the hub's Channel Finder scan (auto channel selection)."""
 

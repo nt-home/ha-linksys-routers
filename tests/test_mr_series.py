@@ -99,7 +99,12 @@ async def test_mr7350_diagnostics(
     data = await async_get_config_entry_diagnostics(hass, mr_entry)
     assert data["family"] == "max_stream_mr"
     assert data["ethernet_ports"]["lan"][3] == "100mbps"
-    assert data["settings"] == {"guest_enabled": False, "upnp_enabled": True}
+    assert data["settings"] == {
+        "guest_enabled": False,
+        "upnp_enabled": True,
+        "dfs_supported": None,
+        "dfs_enabled": None,
+    }
     text = repr(data)
     for secret in ("example-password", "127.0.0.1", MR_SERIAL, "AA:BB:CC"):
         assert secret not in text

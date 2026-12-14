@@ -130,6 +130,7 @@ class FirmwareStatus:
     available_version: str | None
     update_pending: bool = False
     progress_percent: int | None = None
+    last_check: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -156,10 +157,16 @@ class EthernetPorts:
 
 @dataclass(frozen=True, slots=True)
 class HubSettings:
-    """Read-only hub settings; None means the router does not report them."""
+    """Hub settings; None means the router does not report them."""
 
     guest_enabled: bool | None = None
     upnp_enabled: bool | None = None
+    # DFS (5 GHz radar-sharing channels): None when the router lacks it.
+    dfs_supported: bool | None = None
+    dfs_enabled: bool | None = None
+    # The other UPnP flags; the router needs them sent back with a change.
+    upnp_users_can_configure: bool | None = None
+    upnp_users_can_disable_wan: bool | None = None
 
 
 SPEED_TEST_SUCCESS = "Success"

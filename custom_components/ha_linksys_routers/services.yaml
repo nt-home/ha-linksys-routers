@@ -21,6 +21,14 @@ reboot_node:
           step: 10
           unit_of_measurement: s
           mode: box
+check_firmware:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          multiple: true
+          integration: ha_linksys_routers
 refresh_now:
 rotate_secret_key:
 update_firmware:

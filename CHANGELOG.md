@@ -4,6 +4,25 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [3.2.0] - 2026-12-14
+
+### Added
+
+- **Check for firmware update** and **Install firmware update** buttons on the main router, plus a `check_firmware` action, all restricted to Home Assistant administrators
+- **UPnP** and **DFS** switches, created only when the router reports the setting, with a **DFS status** sensor and a **Firmware last checked** sensor
+- Events `firmware_check_requested`, `firmware_check_completed`, `upnp_changed`, `dfs_changed`, `guest_wifi_changed` and `setting_change_requested`, shown in the device Activity card and usable in automations
+- Requirements REQ-CTL-01 to REQ-CTL-08 (Epic E-14) in the product requirements document
+
+### Changed
+
+- A node that drops out of the router's device list, for example while it restarts, is now treated as offline and logged as such; its device is removed only after it has been absent for at least 15 minutes
+- The slow data tier is re-read on the first successful refresh after an outage, so a router restart is reported promptly
+
+### Fixed
+
+- Device Activity stayed empty after an automated node restart because the node's device was deleted and re-created during the restart, which dropped its history
+- Router restart events were delayed by up to 30 minutes after the router came back
+
 ## [3.1.3] - 2026-12-14
 
 ### Changed
@@ -415,7 +434,8 @@ First stable release.
 - `reboot_node` and `refresh_now` actions, redacted diagnostics, repair issue for locked admin accounts.
 - Emulated JNAP router test harness (router mode, bridge mode, self-signed HTTPS, failure modes).
 
-[Unreleased]: https://github.com/nt-home/ha-linksys-routers/compare/v3.1.3...HEAD
+[Unreleased]: https://github.com/nt-home/ha-linksys-routers/compare/v3.2.0...HEAD
+[3.2.0]: https://github.com/nt-home/ha-linksys-routers/compare/v3.1.3...v3.2.0
 [3.1.3]: https://github.com/nt-home/ha-linksys-routers/compare/v3.1.2...v3.1.3
 [3.1.2]: https://github.com/nt-home/ha-linksys-routers/compare/v3.1.1...v3.1.2
 [3.1.1]: https://github.com/nt-home/ha-linksys-routers/compare/v3.1.0...v3.1.1

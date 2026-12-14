@@ -151,6 +151,65 @@ async def test_added_node_is_listed(
     assert _messages(rows) == ["Garage Joined the mesh"]
 
 
+async def test_rebooting_node_keeps_its_device_and_its_activity(
+    recorder_mock: Recorder,
+    enable_custom_integrations: None,
+    hass: HomeAssistant,
+    hass_ws_client: ClientSessionGenerator,
+    mock_entry: MockConfigEntry,
+    emulator: Emulator,
+) -> None:
+    """A node away for many fast refreshes is not removed, so its log survives.
+
+    A rebooting node drops out of the device list. Removing it after a few
+    refreshes deleted its device, and with it every Activity entry it had.
+    """
+    coordinator = await _setup(hass, mock_entry)
+    ws_client = await hass_ws_client(hass)
+    registry = dr.async_get(hass)
+    before = registry.async_get_device_by_identifier(
+        (DOMAIN, OFFICE_SERIAL), mock_entry.entry_id
+    )
+    await coordinator.async_reboot_node(OFFICE_SERIAL)
+    office = emulator.devices[2]
+    emulator.devices.remove(office)
+    await _refresh(hass, coordinator, 12)  # a 5 s poll for a minute
+    emulator.devices.insert(2, office)
+    await _refresh(hass, coordinator, 2)
+    after = registry.async_get_device_by_identifier(
+        (DOMAIN, OFFICE_SERIAL), mock_entry.entry_id
+    )
+    assert after is not None and after.id == before.id
+    assert _messages(await _entries(hass, ws_client, mock_entry, OFFICE_SERIAL)) == [
+        "Office Restart requested",
+        "Office Went offline",
+        "Office Came back online",
+    ]
+
+
+async def test_hub_restart_is_logged_when_the_hub_returns(
+    recorder_mock: Recorder,
+    enable_custom_integrations: None,
+    hass: HomeAssistant,
+    hass_ws_client: ClientSessionGenerator,
+    mock_entry: MockConfigEntry,
+    emulator: Emulator,
+) -> None:
+    """The hub's own restart shows up at once, not up to a slow interval later."""
+    coordinator = await _setup(hass, mock_entry)
+    ws_client = await hass_ws_client(hass)
+    await coordinator.async_reboot_node(PRIMARY_SERIAL)
+    emulator.status_override = 503
+    await _refresh(hass, coordinator, 3)
+    emulator.status_override = None
+    emulator.uptime_seconds = 20
+    await _refresh(hass, coordinator)  # the first refresh after the outage
+    assert _messages(await _entries(hass, ws_client, mock_entry, PRIMARY_SERIAL)) == [
+        "Living Room Restart requested",
+        "Living Room Restarted",
+    ]
+
+
 @pytest.mark.parametrize("serial", [PRIMARY_SERIAL, CHILD_SERIAL])
 async def test_reboot_request_is_audited(
     recorder_mock: Recorder,
@@ -248,6 +307,35 @@ async def test_reboot_request_is_audited(
         (
             {"type": "firmware_update_started", "node_name": "Den"},
             "Den Firmware update started",
+        ),
+        (
+            {"type": "firmware_check_requested"},
+            "Linksys Routers Firmware check requested",
+        ),
+        (
+            {"type": "firmware_check_completed", "detail": "2.0"},
+            "Linksys Routers Firmware check completed: firmware 2.0 available",
+        ),
+        (
+            {"type": "firmware_check_completed"},
+            "Linksys Routers Firmware check completed: up to date",
+        ),
+        (
+            {"type": "upnp_changed", "detail": "disabled"},
+            "Linksys Routers UPnP disabled",
+        ),
+        ({"type": "dfs_changed", "detail": "enabled"}, "Linksys Routers DFS enabled"),
+        (
+            {"type": "guest_wifi_changed", "detail": "enabled"},
+            "Linksys Routers Guest Wi-Fi enabled",
+        ),
+        (
+            {"type": "setting_change_requested", "setting": "dfs", "detail": "enabled"},
+            "Linksys Routers DFS change requested (enabled)",
+        ),
+        (
+            {"type": "setting_change_requested", "detail": "enabled"},
+            "Linksys Routers Setting change requested (enabled)",
         ),
         ({}, "Linksys Routers"),
         ({"type": "from_the_future"}, "Linksys Routers from_the_future"),

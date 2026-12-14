@@ -91,7 +91,12 @@ async def test_slow_reads_the_settings(
 ) -> None:
     """Guest Wi-Fi and UPnP come back as read-only settings."""
     slow = await client_for(session, emulator).async_fetch_slow(IDENTITY)
-    assert slow.settings == HubSettings(guest_enabled=False, upnp_enabled=True)
+    assert slow.settings == HubSettings(
+        guest_enabled=False,
+        upnp_enabled=True,
+        upnp_users_can_configure=True,
+        upnp_users_can_disable_wan=False,
+    )
     assert slow.stats.cpu_load is None
     assert slow.stats.memory_load is None
     assert slow.stats.online_since is not None
@@ -103,7 +108,12 @@ async def test_slow_with_one_setting_unknown(
     """A router that lacks one setting still reports the other."""
     emulator.guest_enabled = None
     slow = await client_for(session, emulator).async_fetch_slow(IDENTITY)
-    assert slow.settings == HubSettings(guest_enabled=None, upnp_enabled=True)
+    assert slow.settings == HubSettings(
+        guest_enabled=None,
+        upnp_enabled=True,
+        upnp_users_can_configure=True,
+        upnp_users_can_disable_wan=False,
+    )
 
 
 async def test_slow_without_any_setting(

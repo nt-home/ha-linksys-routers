@@ -76,6 +76,8 @@ async def async_get_config_entry_diagnostics(
             else {
                 "guest_enabled": snapshot.settings.guest_enabled,
                 "upnp_enabled": snapshot.settings.upnp_enabled,
+                "dfs_supported": snapshot.settings.dfs_supported,
+                "dfs_enabled": snapshot.settings.dfs_enabled,
             }
         ),
         "firmware": snapshot.identity.firmware,
