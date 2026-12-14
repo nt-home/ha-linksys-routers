@@ -43,6 +43,7 @@ from custom_components.ha_linksys_routers.domain.errors import (
     HostNotFoundError,
     InvalidHostError,
     LinksysError,
+    SecretUnavailableError,
 )
 from custom_components.ha_linksys_routers.domain.models import ConnectionSettings
 from custom_components.ha_linksys_routers.domain.validation import validate_host
@@ -330,6 +331,16 @@ def test_error_key_unknown() -> None:
     assert config_flow._error_key(LinksysError("x")) == "unknown"
 
 
+def test_error_key_secret_unavailable() -> None:
+    """An unreadable stored secret maps to its own form error."""
+    assert config_flow._error_key(SecretUnavailableError("x")) == "secret_unavailable"
+
+
+def test_target_changed_without_stored_settings() -> None:
+    """An unreadable stored target always counts as changed."""
+    assert config_flow._target_changed({CONF_HOST: "192.0.2.1"}, None) is True
+
+
 async def test_user_flow_duplicate_updates_host(
     hass: HomeAssistant, emulator: Emulator, mock_entry: MockConfigEntry
 ) -> None:
@@ -561,6 +572,9 @@ async def test_reauth_wrong_password_then_success(
         form["flow_id"], {CONF_PASSWORD: PASSWORD}
     )
     assert result["reason"] == "reauth_successful"
+    await hass.async_block_till_done()
+    assert await _stored(hass, entry) == PASSWORD
+    assert entry.state is ConfigEntryState.LOADED
 
 
 async def test_reauth_wrong_hub(

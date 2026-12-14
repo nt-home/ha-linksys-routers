@@ -4,6 +4,22 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [3.1.3] - 2026-12-14
+
+### Changed
+
+- Test tooling is pinned to `pytest-homeassistant` 2026.12.0 (Home Assistant 2026.12.0, pytest 9.2.0), `pylint` 4.1.5 and `cyclonedx-bom` 9.0.2 in the release workflow
+- `docs/instructions/technical.implementation.instructions.md` records the new pins and closes OPEN-01
+
+### Fixed
+
+- `test_reauth_wrong_password_then_success` now waits for the reload to finish, so it no longer leaves a lingering storage timer under Home Assistant 2026.12
+- `config_flow.py` is back at 100 percent line coverage, with tests for the unreadable stored target and the `secret_unavailable` form error
+
+### Security
+
+- `SECURITY.md` records EXC-06: `pip-audit` reports four `orjson` 3.13.0 advisories that Home Assistant installs and that have no fixed release; the integration does not use `orjson`
+
 ## [3.1.2] - 2026-12-14
 
 ### Added
@@ -399,7 +415,8 @@ First stable release.
 - `reboot_node` and `refresh_now` actions, redacted diagnostics, repair issue for locked admin accounts.
 - Emulated JNAP router test harness (router mode, bridge mode, self-signed HTTPS, failure modes).
 
-[Unreleased]: https://github.com/nt-home/ha-linksys-routers/compare/v3.1.2...HEAD
+[Unreleased]: https://github.com/nt-home/ha-linksys-routers/compare/v3.1.3...HEAD
+[3.1.3]: https://github.com/nt-home/ha-linksys-routers/compare/v3.1.2...v3.1.3
 [3.1.2]: https://github.com/nt-home/ha-linksys-routers/compare/v3.1.1...v3.1.2
 [3.1.1]: https://github.com/nt-home/ha-linksys-routers/compare/v3.1.0...v3.1.1
 [3.0.0]: https://github.com/nt-home/ha-linksys-routers/compare/v2.0.2...v3.0.0
