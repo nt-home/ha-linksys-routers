@@ -1,4 +1,4 @@
-"""Button platform: reboot, Channel Finder and speed check."""
+"""Button platform: reboot, firmware check and update, Channel Finder, speed check."""
 
 from __future__ import annotations
 
@@ -35,6 +35,32 @@ class LinksysRebootButton(LinksysEntity, ButtonEntity):
         await self.coordinator.async_reboot_node(self._serial, self._context)
 
 
+class LinksysFirmwareCheckButton(LinksysEntity, ButtonEntity):
+    """Ask the router to look for new firmware (nothing is installed)."""
+
+    def __init__(self, coordinator: LinksysCoordinator, serial: str) -> None:
+        """Create the button."""
+        super().__init__(coordinator, serial, "firmware_check")
+
+    async def async_press(self) -> None:
+        """Start the firmware check through the coordinator use case."""
+        await self.async_require_admin()
+        await self.coordinator.async_check_firmware(self._context)
+
+
+class LinksysFirmwareUpdateButton(LinksysEntity, ButtonEntity):
+    """Install the firmware the router offers, when installs are allowed."""
+
+    def __init__(self, coordinator: LinksysCoordinator, serial: str) -> None:
+        """Create the button."""
+        super().__init__(coordinator, serial, "firmware_update")
+
+    async def async_press(self) -> None:
+        """Start the install through the coordinator use case."""
+        await self.async_require_admin()
+        await self.coordinator.async_update_firmware(self._context)
+
+
 class LinksysChannelScanButton(LinksysEntity, ButtonEntity):
     """Start Channel Finder (scan Wi-Fi channels) on the mesh."""
 
@@ -65,6 +91,8 @@ def _factory(coordinator: LinksysCoordinator, node: Node) -> list[Entity]:
     entities: list[Entity] = [LinksysRebootButton(coordinator, node.serial)]
     if node.role is NodeRole.PRIMARY:
         snap = coordinator.data
+        entities.append(LinksysFirmwareCheckButton(coordinator, node.serial))
+        entities.append(LinksysFirmwareUpdateButton(coordinator, node.serial))
         if snap.channel_scan_running is not None:
             entities.append(LinksysChannelScanButton(coordinator, node.serial))
         if snap.speed_test is not None:

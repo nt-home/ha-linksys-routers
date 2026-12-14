@@ -21,6 +21,7 @@ from .const import (
     REBOOT_WAIT_DEFAULT_SECONDS,
     REBOOT_WAIT_MAX_SECONDS,
     REBOOT_WAIT_MIN_SECONDS,
+    SERVICE_CHECK_FIRMWARE,
     SERVICE_REBOOT_NODE,
     SERVICE_REFRESH_NOW,
     SERVICE_ROTATE_KEY,
@@ -47,6 +48,9 @@ _REBOOT_SCHEMA = probatio.Schema(
             probatio.Range(min=REBOOT_WAIT_MIN_SECONDS, max=REBOOT_WAIT_MAX_SECONDS),
         ),
     }
+)
+_CHECK_SCHEMA = probatio.Schema(
+    {probatio.Required(ATTR_DEVICE_ID): probatio.All(cv.ensure_list, [cv.string])}
 )
 _UPDATE_SCHEMA = probatio.Schema(
     {
@@ -128,6 +132,18 @@ async def _async_update_firmware(call: ServiceCall) -> None:
             raise result
 
 
+async def _async_check_firmware(call: ServiceCall) -> None:
+    # The router checks the whole mesh at once: ask each router one time.
+    coordinators = {id(c): c for c, _ in _resolve_targets(call)}.values()
+    results = await asyncio.gather(
+        *(c.async_check_firmware(call.context) for c in coordinators),
+        return_exceptions=True,
+    )
+    for result in results:
+        if isinstance(result, Exception):
+            raise result
+
+
 async def _async_refresh_now(call: ServiceCall) -> None:
     coordinators = _loaded_coordinators(call.hass)
     if not coordinators:
@@ -155,6 +171,9 @@ def async_register_actions(hass: HomeAssistant) -> None:
     )
     async_register_admin_service(
         hass, DOMAIN, SERVICE_UPDATE_FIRMWARE, _async_update_firmware, _UPDATE_SCHEMA
+    )
+    async_register_admin_service(
+        hass, DOMAIN, SERVICE_CHECK_FIRMWARE, _async_check_firmware, _CHECK_SCHEMA
     )
     async_register_admin_service(hass, DOMAIN, SERVICE_REFRESH_NOW, _async_refresh_now)
     async_register_admin_service(hass, DOMAIN, SERVICE_ROTATE_KEY, _async_rotate_key)

@@ -14,6 +14,7 @@ from ..domain.models import (
     EthernetPorts,
     FirmwareStatus,
     HubIdentity,
+    HubSettings,
     NetworkMode,
     Node,
     NodeRole,
@@ -350,6 +351,7 @@ def map_firmware(output: Mapping[str, Any]) -> dict[str, FirmwareStatus]:
             progress_percent=(
                 None if percent is None else max(0, min(100, int(percent)))
             ),
+            last_check=_timestamp(item.get("lastSuccessfulCheckTime")),
         )
     return result
 
@@ -467,3 +469,22 @@ def map_flag(output: Mapping[str, Any], key: str) -> bool | None:
     """Return a boolean setting such as ``isGuestNetworkEnabled``, else None."""
     value = output.get(key)
     return value if isinstance(value, bool) else None
+
+
+def map_dfs(output: Mapping[str, Any]) -> tuple[bool | None, bool | None]:
+    """Map wirelessap/GetDFSSettings to (supported, enabled).
+
+    ``isDFSEnabled`` only counts when the router says DFS is supported.
+    """
+    supported = map_flag(output, "isDFSSupported")
+    enabled = map_flag(output, "isDFSEnabled") if supported else None
+    return supported, enabled
+
+
+def with_upnp_flags(settings: HubSettings, output: Mapping[str, Any]) -> HubSettings:
+    """Add the extra UPnP flags of GetUPnPSettings to the hub settings."""
+    return replace(
+        settings,
+        upnp_users_can_configure=map_flag(output, "canUsersConfigure"),
+        upnp_users_can_disable_wan=map_flag(output, "canUsersDisableWANAccess"),
+    )

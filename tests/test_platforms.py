@@ -199,6 +199,7 @@ async def test_node_offline_added_removed(
     assert events[-1].data["type"] == "node_added"
     assert hass.states.get("button.garage_reboot") is not None
 
+    coordinator._detector._absent_seconds = 0  # the time limit has its own test
     emulator.devices = [d for d in emulator.devices if d["deviceID"] != "node-4"]
     await _refresh(hass, coordinator, 3)
     assert events[-1].data["type"] == "node_removed"
@@ -1221,6 +1222,7 @@ async def test_node_entities_return_after_removal(
     emulator.devices.append(garage)
     await _refresh(hass, coordinator)
     assert hass.states.get("button.garage_reboot") is not None
+    coordinator._detector._absent_seconds = 0  # the time limit has its own test
     emulator.devices = [d for d in emulator.devices if d["deviceID"] != "node-4"]
     await _refresh(hass, coordinator, 3)
     assert hass.states.get("button.garage_reboot") is None

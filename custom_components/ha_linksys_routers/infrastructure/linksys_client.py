@@ -69,10 +69,14 @@ SPEED_RESULTS_REQUEST = {
 ACTION_ETHERNET_PORTS = f"{JNAP_BASE}router/GetEthernetPortConnections"
 ACTION_GUEST_SETTINGS = f"{JNAP_BASE}guestnetwork/GetGuestRadioSettings"
 ACTION_UPNP_SETTINGS = f"{JNAP_BASE}routerupnp/GetUPnPSettings"
+ACTION_UPNP_SET = f"{JNAP_BASE}routerupnp/SetUPnPSettings"
+ACTION_DFS_SETTINGS = f"{JNAP_BASE}wirelessap/GetDFSSettings"
+ACTION_DFS_SET = f"{JNAP_BASE}wirelessap/SetDFSSettings"
 # Services that must be advertised before the optional reads above are sent.
 SERVICE_ROUTER = "router/Router"
 SERVICE_GUEST = "guestnetwork/GuestNetwork"
 SERVICE_UPNP = "routerupnp/RouterUPnP"
+SERVICE_DFS = "wirelessap/DynamicFrequencySelection"
 ACTION_FIRMWARE_UPDATE = f"{JNAP_BASE}nodes/firmwareupdate/UpdateFirmwareNow"
 ACTION_REBOOT = f"{JNAP_BASE}core/Reboot"
 ACTION_REBOOT_NODE = f"{JNAP_BASE}core/Reboot2"
@@ -204,7 +208,8 @@ class LinksysClient:
         """Fetch firmware status, system statistics and hub settings."""
         guest_action = self._optional(identity, ACTION_GUEST_SETTINGS, SERVICE_GUEST)
         upnp_action = self._optional(identity, ACTION_UPNP_SETTINGS, SERVICE_UPNP)
-        optional = [a for a in (guest_action, upnp_action) if a is not None]
+        dfs_action = self._optional(identity, ACTION_DFS_SETTINGS, SERVICE_DFS)
+        optional = [a for a in (guest_action, upnp_action, dfs_action) if a is not None]
         responses = await self._transport.async_transaction(
             [JnapAction(ACTION_FIRMWARE), JnapAction(ACTION_SYSTEM_STATS), *optional]
         )
@@ -214,6 +219,7 @@ class LinksysClient:
         extra = iter(responses[2:])
         guest_resp = next(extra) if guest_action else None
         upnp_resp = next(extra) if upnp_action else None
+        dfs_resp = next(extra) if dfs_action else None
         firmware: Mapping[str, FirmwareStatus] = (
             mapper.map_firmware(firmware_resp.output) if firmware_resp.ok else {}
         )
@@ -225,14 +231,21 @@ class LinksysClient:
         return SlowSnapshot(
             firmware=firmware,
             stats=stats,
-            settings=self._settings(guest_resp, upnp_resp),
+            settings=self._settings(guest_resp, upnp_resp, dfs_resp),
         )
 
     def _settings(
-        self, guest: JnapResponse | None, upnp: JnapResponse | None
+        self,
+        guest: JnapResponse | None,
+        upnp: JnapResponse | None,
+        dfs: JnapResponse | None,
     ) -> HubSettings | None:
         guest_out = self._optional_output(ACTION_GUEST_SETTINGS, guest)
         upnp_out = self._optional_output(ACTION_UPNP_SETTINGS, upnp)
+        dfs_out = self._optional_output(ACTION_DFS_SETTINGS, dfs)
+        dfs_supported, dfs_enabled = (
+            (None, None) if dfs_out is None else mapper.map_dfs(dfs_out)
+        )
         settings = HubSettings(
             guest_enabled=(
                 None
@@ -242,8 +255,19 @@ class LinksysClient:
             upnp_enabled=(
                 None if upnp_out is None else mapper.map_flag(upnp_out, "isUPnPEnabled")
             ),
+            dfs_supported=dfs_supported,
+            dfs_enabled=dfs_enabled,
         )
-        if settings.guest_enabled is None and settings.upnp_enabled is None:
+        if upnp_out is not None:
+            settings = mapper.with_upnp_flags(settings, upnp_out)
+        if all(
+            value is None
+            for value in (
+                settings.guest_enabled,
+                settings.upnp_enabled,
+                settings.dfs_supported,
+            )
+        ):
             return None
         return settings
 
@@ -257,6 +281,35 @@ class LinksysClient:
     async def async_update_firmware(self) -> None:
         """Install the available firmware; the router updates every node."""
         await self._transport.async_call(ACTION_FIRMWARE_UPDATE, {"onlyCheck": False})
+
+    async def async_check_firmware(self) -> None:
+        """Ask the router to look for new firmware; nothing is installed."""
+        await self._transport.async_call(ACTION_FIRMWARE_UPDATE, {"onlyCheck": True})
+
+    async def async_set_upnp(self, enabled: bool) -> None:
+        """Switch UPnP, sending back the router's other two UPnP flags.
+
+        The router wants all three flags in one write, so they are read again
+        just before, not taken from the last refresh.
+        """
+        current = await self._transport.async_call(ACTION_UPNP_SETTINGS)
+        configure = mapper.map_flag(current, "canUsersConfigure")
+        disable_wan = mapper.map_flag(current, "canUsersDisableWANAccess")
+        if configure is None or disable_wan is None:
+            # Never guess a flag that controls what users may change.
+            raise UnknownActionError("IncompleteUPnPSettings")
+        await self._transport.async_call(
+            ACTION_UPNP_SET,
+            {
+                "isUPnPEnabled": enabled,
+                "canUsersConfigure": configure,
+                "canUsersDisableWANAccess": disable_wan,
+            },
+        )
+
+    async def async_set_dfs(self, enabled: bool) -> None:
+        """Switch DFS channels on or off."""
+        await self._transport.async_call(ACTION_DFS_SET, {"isDFSEnabled": enabled})
 
     async def async_start_channel_scan(self) -> None:
         """Start Channel Finder (auto channel selection) on the mesh."""

@@ -183,8 +183,8 @@ def test_node_removed_after_three_absences() -> None:
     det = EventDetector()
     feed(det, snap((node("A"), node("B"))))
     for _ in range(ABSENT_LIMIT - 1):
-        events, removed = det.update(snap((node("A"),)))
-        assert events == [] and removed == []
+        _, removed = det.update(snap((node("A"),)))
+        assert removed == []
     events, removed = det.update(snap((node("A"),)))
     assert removed == ["B"]
     assert events == [LinksysEvent(EventType.NODE_REMOVED, None, "B")]
@@ -198,9 +198,9 @@ def test_absent_counter_resets_on_return() -> None:
     feed(det, snap((node("A"), node("B"))))
     feed(det, snap((node("A"),)), snap((node("A"),)))
     feed(det, snap((node("A"), node("B"))))
-    events, removed = det.update(snap((node("A"),)))
-    assert events == [] and removed == []
-    events, removed = det.update(snap((node("A"),)))
+    _, removed = det.update(snap((node("A"),)))
+    assert removed == []
+    _, removed = det.update(snap((node("A"),)))
     assert removed == []
     _, removed = det.update(snap((node("A"),)))
     assert removed == ["B"]
@@ -623,5 +623,99 @@ def test_node_scoped_types_are_hub_event_types() -> None:
         EventType.NODE_REBOOT_REQUESTED,
         EventType.NODE_BACKHAUL_CHANGED,
         EventType.NODE_FIRMWARE_UPDATED,
+    ):
+        assert kind.value in HUB_EVENT_TYPES
+
+
+def test_absent_node_counts_as_offline_and_back_online() -> None:
+    """A rebooting node leaves the device list: that is offline, then online."""
+    det = EventDetector()
+    feed(det, snap((node("A"), node("B", name="Den"))))
+    assert feed(det, snap((node("A"),))) == []
+    assert feed(det, snap((node("A"),))) == [
+        LinksysEvent(EventType.NODE_OFFLINE, "Den", "B")
+    ]
+    assert feed(det, snap((node("A"), node("B", name="Den")))) == []
+    assert feed(det, snap((node("A"), node("B", name="Den")))) == [
+        LinksysEvent(EventType.NODE_ONLINE, "Den", "B")
+    ]
+
+
+def test_absent_node_is_kept_until_the_time_limit() -> None:
+    """Fast polling must not remove a rebooting node (and its Activity)."""
+    now = [0.0]
+    det = EventDetector(absent_seconds=900, clock=lambda: now[0])
+    feed(det, snap((node("A"), node("B"))))
+    for _ in range(ABSENT_LIMIT * 10):
+        now[0] += 5
+        _, removed = det.update(snap((node("A"),)))
+        assert removed == []
+    now[0] += 900
+    events, removed = det.update(snap((node("A"),)))
+    assert removed == ["B"]
+    assert LinksysEvent(EventType.NODE_REMOVED, None, "B") in events
+
+
+def _checked(stamp: datetime | None, version: str | None = None) -> HubSnapshot:
+    primary = replace(node("A"), role=NodeRole.PRIMARY)
+    child = node("B")
+    status = {
+        n.device_id: FirmwareStatus(version, last_check=stamp) for n in (primary, child)
+    }
+    return replace(snap((primary, child)), firmware=MappingProxyType(status))
+
+
+def _only_checks(events: list[LinksysEvent]) -> list[LinksysEvent]:
+    return [e for e in events if e.type is EventType.FIRMWARE_CHECK_COMPLETED]
+
+
+def test_firmware_check_completed_reported_once_for_the_router() -> None:
+    """A new check time fires one event, not one per node and not at start."""
+    det = EventDetector()
+    t0 = datetime(2026, 12, 1, tzinfo=UTC)
+    assert feed(det, _checked(t0)) == []
+    assert feed(det, _checked(t0)) == []
+    events = _only_checks(feed(det, _checked(t0 + timedelta(minutes=5), "2.0")))
+    assert [(e.type, e.detail) for e in events] == [
+        (EventType.FIRMWARE_CHECK_COMPLETED, "2.0")
+    ]
+    assert events[0].data == {"update_available": True}
+    events = _only_checks(feed(det, _checked(t0 + timedelta(minutes=9))))
+    assert events[0].data == {"update_available": False}
+    assert feed(det, _checked(None)) == []
+
+
+def _with_settings(**flags: bool | None) -> HubSnapshot:
+    from custom_components.ha_linksys_routers.domain.models import HubSettings
+
+    return replace(snap(), settings=HubSettings(**flags))
+
+
+def test_setting_changes_are_reported_once() -> None:
+    """UPnP, DFS and guest Wi-Fi changes fire an event; the start does not."""
+    det = EventDetector()
+    assert feed(det, _with_settings(upnp_enabled=True, dfs_enabled=False)) == []
+    events = feed(
+        det,
+        _with_settings(upnp_enabled=False, dfs_enabled=False, guest_enabled=True),
+        _with_settings(upnp_enabled=False, dfs_enabled=True, guest_enabled=False),
+    )
+    assert [(e.type, e.detail) for e in events] == [
+        (EventType.UPNP_CHANGED, "disabled"),
+        (EventType.DFS_CHANGED, "enabled"),
+        (EventType.GUEST_WIFI_CHANGED, "disabled"),
+    ]
+    assert feed(det, snap()) == []
+
+
+def test_new_event_types_are_hub_events() -> None:
+    """The new events reach the hub event entity and automations."""
+    for kind in (
+        EventType.FIRMWARE_CHECK_REQUESTED,
+        EventType.FIRMWARE_CHECK_COMPLETED,
+        EventType.UPNP_CHANGED,
+        EventType.DFS_CHANGED,
+        EventType.GUEST_WIFI_CHANGED,
+        EventType.SETTING_CHANGE_REQUESTED,
     ):
         assert kind.value in HUB_EVENT_TYPES

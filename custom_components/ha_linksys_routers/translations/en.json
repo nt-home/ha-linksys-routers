@@ -239,6 +239,12 @@
       },
       "speed_test": {
         "name": "Check speed"
+      },
+      "firmware_check": {
+        "name": "Check for firmware update"
+      },
+      "firmware_update": {
+        "name": "Install firmware update"
       }
     },
     "event": {
@@ -267,7 +273,13 @@
               "node_backhaul_changed": "Node connection changed",
               "node_firmware_updated": "Firmware update completed",
               "firmware_update_requested": "Firmware update requested",
-              "firmware_update_started": "Firmware update started"
+              "firmware_update_started": "Firmware update started",
+              "firmware_check_requested": "Firmware check requested",
+              "firmware_check_completed": "Firmware check completed",
+              "upnp_changed": "UPnP changed",
+              "dfs_changed": "DFS changed",
+              "guest_wifi_changed": "Guest Wi-Fi changed",
+              "setting_change_requested": "Setting change requested"
             }
           }
         }
@@ -391,11 +403,30 @@
           "10gbps": "10 Gbps",
           "other": "Other"
         }
+      },
+      "dfs_status": {
+        "name": "DFS status",
+        "state": {
+          "enabled": "Enabled",
+          "disabled": "Disabled",
+          "unsupported": "Not supported"
+        }
+      },
+      "firmware_checked": {
+        "name": "Firmware last checked"
       }
     },
     "update": {
       "firmware": {
         "name": "Firmware"
+      }
+    },
+    "switch": {
+      "upnp_switch": {
+        "name": "UPnP"
+      },
+      "dfs_switch": {
+        "name": "DFS channels"
       }
     }
   },
@@ -441,6 +472,16 @@
         "timeout": {
           "name": "Timeout",
           "description": "How long to wait, in seconds, before the action fails. Only used with Wait for completion."
+        }
+      }
+    },
+    "check_firmware": {
+      "name": "Check firmware",
+      "description": "Asks the router to look for new firmware without installing it. The result shows in the firmware entities and as a Firmware check completed event. Administrators only.",
+      "fields": {
+        "device_id": {
+          "name": "Router or node",
+          "description": "Any device of the router to check."
         }
       }
     }

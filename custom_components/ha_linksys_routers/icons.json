@@ -92,6 +92,12 @@
       },
       "lan_port": {
         "default": "mdi:ethernet"
+      },
+      "dfs_status": {
+        "default": "mdi:radar"
+      },
+      "firmware_checked": {
+        "default": "mdi:clock-check-outline"
       }
     },
     "event": {
@@ -108,6 +114,20 @@
       },
       "speed_test": {
         "default": "mdi:speedometer"
+      },
+      "firmware_check": {
+        "default": "mdi:cloud-search-outline"
+      },
+      "firmware_update": {
+        "default": "mdi:cloud-download-outline"
+      }
+    },
+    "switch": {
+      "upnp_switch": {
+        "default": "mdi:router-network"
+      },
+      "dfs_switch": {
+        "default": "mdi:radar"
       }
     }
   },
@@ -123,6 +143,9 @@
     },
     "update_firmware": {
       "service": "mdi:update"
+    },
+    "check_firmware": {
+      "service": "mdi:cloud-search-outline"
     }
   }
 }

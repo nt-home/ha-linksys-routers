@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import inspect
 import ssl
 from dataclasses import dataclass, field
 from typing import Any
@@ -113,6 +114,20 @@ class Emulator:
     ports: dict[str, Any] | None = None
     guest_enabled: bool | None = None
     upnp_enabled: bool | None = None
+    upnp_flags: dict[str, bool] = field(
+        default_factory=lambda: {
+            "canUsersConfigure": True,
+            "canUsersDisableWANAccess": False,
+        }
+    )
+    upnp_writes: list[dict[str, Any]] = field(default_factory=list)
+    # None answers the DFS actions with an unknown-action result.
+    dfs_supported: bool | None = None
+    dfs_enabled: bool = False
+    dfs_writes: list[bool] = field(default_factory=list)
+    firmware_checks: int = 0
+    firmware_check_stamp: str = "2026-12-01T00:00:00Z"
+    set_result: str = "OK"
     report_load: bool = True
     _server: TestServer | None = None
 
@@ -160,7 +175,9 @@ class Emulator:
         )
         return header == expected
 
-    def _action(self, action: str, authed: bool) -> dict[str, Any]:
+    def _action(
+        self, action: str, authed: bool, body: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         self.calls.append((action.removeprefix(BASE), authed))
         if action in self.unknown_actions:
             return {"result": "_ErrorUnknownAction"}
@@ -173,6 +190,8 @@ class Emulator:
         handler = getattr(self, "_a_" + name.replace("/", "_"), None)
         if handler is None:
             return {"result": "_ErrorUnknownAction"}
+        if inspect.signature(handler).parameters:
+            return handler(body or {})
         return handler()
 
     def _a_core_GetDeviceInfo(self) -> dict[str, Any]:
@@ -218,7 +237,14 @@ class Emulator:
     def _a_nodes_firmwareupdate_GetFirmwareUpdateStatus(self) -> dict[str, Any]:
         return {"result": "OK", "output": {"firmwareUpdateStatus": self.firmware}}
 
-    def _a_nodes_firmwareupdate_UpdateFirmwareNow(self) -> dict[str, Any]:
+    def _a_nodes_firmwareupdate_UpdateFirmwareNow(
+        self, body: dict[str, Any]
+    ) -> dict[str, Any]:
+        if body.get("onlyCheck") is True:
+            self.firmware_checks += 1
+            for item in self.firmware:
+                item["lastSuccessfulCheckTime"] = self.firmware_check_stamp
+            return {"result": "OK", "output": {}}
         if self.firmware_install_result != "OK":
             return {"result": self.firmware_install_result}
         self.firmware_installs.append({"action": "UpdateFirmwareNow"})
@@ -258,7 +284,43 @@ class Emulator:
     def _a_routerupnp_GetUPnPSettings(self) -> dict[str, Any]:
         if self.upnp_enabled is None:
             return {"result": "_ErrorUnknownAction"}
-        return {"result": "OK", "output": {"isUPnPEnabled": self.upnp_enabled}}
+        return {
+            "result": "OK",
+            "output": {"isUPnPEnabled": self.upnp_enabled, **self.upnp_flags},
+        }
+
+    def _a_routerupnp_SetUPnPSettings(self, body: dict[str, Any]) -> dict[str, Any]:
+        if self.upnp_enabled is None:
+            return {"result": "_ErrorUnknownAction"}
+        if self.set_result != "OK":
+            return {"result": self.set_result}
+        self.upnp_writes.append(dict(body))
+        self.upnp_enabled = bool(body["isUPnPEnabled"])
+        self.upnp_flags = {
+            "canUsersConfigure": bool(body["canUsersConfigure"]),
+            "canUsersDisableWANAccess": bool(body["canUsersDisableWANAccess"]),
+        }
+        return {"result": "OK", "output": {}}
+
+    def _a_wirelessap_GetDFSSettings(self) -> dict[str, Any]:
+        if self.dfs_supported is None:
+            return {"result": "_ErrorUnknownAction"}
+        return {
+            "result": "OK",
+            "output": {
+                "isDFSSupported": self.dfs_supported,
+                "isDFSEnabled": self.dfs_enabled,
+            },
+        }
+
+    def _a_wirelessap_SetDFSSettings(self, body: dict[str, Any]) -> dict[str, Any]:
+        if self.dfs_supported is None:
+            return {"result": "_ErrorUnknownAction"}
+        if self.set_result != "OK":
+            return {"result": self.set_result}
+        self.dfs_enabled = bool(body["isDFSEnabled"])
+        self.dfs_writes.append(self.dfs_enabled)
+        return {"result": "OK", "output": {}}
 
     def _a_core_Reboot(self) -> dict[str, Any]:
         self.reboots.append({"action": "core/Reboot"})
@@ -367,7 +429,10 @@ class Emulator:
             # action: a public first action leaves the rest unauthenticated.
             first = str(body[0]["action"]).removeprefix(BASE) if body else ""
             effective = authed and first not in PUBLIC_ACTIONS
-            responses = [self._action(item["action"], effective) for item in body]
+            responses = [
+                self._action(item["action"], effective, item.get("request"))
+                for item in body
+            ]
             top = "OK" if all(r["result"] == "OK" for r in responses) else "Error"
             return web.json_response({"result": top, "responses": responses})
         if self.drop_on_reboot and action.endswith("Reboot"):
@@ -375,7 +440,7 @@ class Emulator:
             assert request.transport is not None
             request.transport.close()
             return web.Response()
-        return web.json_response(self._action(action, authed))
+        return web.json_response(self._action(action, authed, body))
 
 
 MR_SERVICES = [

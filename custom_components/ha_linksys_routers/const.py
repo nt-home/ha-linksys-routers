@@ -13,6 +13,7 @@ PLATFORMS: list[Platform] = [
     Platform.DEVICE_TRACKER,
     Platform.EVENT,
     Platform.SENSOR,
+    Platform.SWITCH,
     Platform.UPDATE,
 ]
 
@@ -58,6 +59,8 @@ REBOOT_OFFLINE_GRACE_SECONDS = 120
 FIRMWARE_WAIT_DEFAULT_SECONDS = 1200
 FIRMWARE_WAIT_MIN_SECONDS = 60
 FIRMWARE_WAIT_MAX_SECONDS = 3600
+# After a firmware check is requested, the router's answer is read this long.
+FIRMWARE_CHECK_WAIT_SECONDS = 90
 ACTIVE_POLL_SECONDS = 5
 ACTIVE_GRACE_SECONDS = 30
 # The hub can stop answering while it runs a speed check or channel scan.
@@ -66,6 +69,7 @@ ACTIVE_TOLERANCE_SECONDS = 300
 EVENT_BUS_NAME = "ha_linksys_routers_event"
 SERVICE_REBOOT_NODE = "reboot_node"
 SERVICE_UPDATE_FIRMWARE = "update_firmware"
+SERVICE_CHECK_FIRMWARE = "check_firmware"
 SERVICE_REFRESH_NOW = "refresh_now"
 SERVICE_ROTATE_KEY = "rotate_secret_key"
 
@@ -75,6 +79,10 @@ ISSUE_PLAIN_HTTP = "plain_http"
 ISSUE_CERTIFICATE_CHANGED = "certificate_changed"
 # The whole setup probe (identity, credentials, nodes) must finish within this.
 PROBE_TIMEOUT_SECONDS = 30
+
+# Settings the integration can switch, by the key used in events and switches.
+SETTING_UPNP = "upnp"
+SETTING_DFS = "dfs"
 
 # Entity keys that only make sense when the hub routes (not in bridge mode).
 ROUTER_ONLY_KEYS = frozenset({"clients_total", "client_events"})

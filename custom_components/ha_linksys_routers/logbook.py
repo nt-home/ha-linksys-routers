@@ -37,6 +37,12 @@ _MESSAGES: dict[str, str] = {
     EventType.FIRMWARE_UPDATE_REQUESTED: "Firmware update requested",
     EventType.FIRMWARE_UPDATE_STARTED: "Firmware update{to_version} started",
     EventType.NODE_BACKHAUL_CHANGED: "Connection to the mesh changed{via}",
+    EventType.FIRMWARE_CHECK_REQUESTED: "Firmware check requested",
+    EventType.FIRMWARE_CHECK_COMPLETED: "Firmware check completed{found}",
+    EventType.UPNP_CHANGED: "UPnP {detail}",
+    EventType.DFS_CHANGED: "DFS {detail}",
+    EventType.GUEST_WIFI_CHANGED: "Guest Wi-Fi {detail}",
+    EventType.SETTING_CHANGE_REQUESTED: "{setting} change requested ({detail})",
     EventType.CLIENT_JOINED: "{client} connected",
     EventType.CLIENT_LEFT: "{client} disconnected",
     EventType.CHANNEL_SCAN_STARTED: "Channel scan started",
@@ -45,6 +51,9 @@ _MESSAGES: dict[str, str] = {
     EventType.SPEED_TEST_COMPLETED: "Speed check completed{result}",
     EventType.SPEED_TEST_FAILED: "Speed check failed{detail_paren}",
 }
+
+
+_SETTING_LABELS = {"upnp": "UPnP", "dfs": "DFS"}
 
 
 def _clean(value: object) -> str:
@@ -82,6 +91,8 @@ def describe(data: Mapping[str, Any]) -> dict[str, str]:
         via=f" (now through {parent})" if parent else "",
         result=_speed_result(data),
         detail_paren=f" ({detail})" if detail else "",
+        found=f": firmware {detail} available" if detail else ": up to date",
+        setting=_SETTING_LABELS.get(_clean(data.get("setting") or ""), "Setting"),
     )
     return {
         LOGBOOK_ENTRY_NAME: name or HUB_LABEL,

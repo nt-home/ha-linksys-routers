@@ -81,7 +81,7 @@ class LinksysActivitySensor(LinksysEntity, BinarySensorEntity):
 
 
 class LinksysSettingSensor(LinksysEntity, BinarySensorEntity):
-    """A read-only on/off hub setting such as guest Wi-Fi or UPnP."""
+    """An on/off hub setting such as guest Wi-Fi or UPnP, read from the router."""
 
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 

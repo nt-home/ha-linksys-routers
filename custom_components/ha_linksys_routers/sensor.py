@@ -66,6 +66,26 @@ def _parent_name(node: Node, snap: HubSnapshot) -> str | None:
     return None
 
 
+DFS_STATES = ("enabled", "disabled", "unsupported")
+
+
+def _dfs_state(_node: Node, snap: HubSnapshot) -> str | None:
+    """Return whether DFS channels are enabled, off, or not offered by the radio."""
+    settings = snap.settings
+    if settings is None or settings.dfs_supported is None:
+        return None
+    if not settings.dfs_supported:
+        return "unsupported"
+    if settings.dfs_enabled is None:
+        return None
+    return "enabled" if settings.dfs_enabled else "disabled"
+
+
+def _firmware_checked(node: Node, snap: HubSnapshot) -> datetime | None:
+    status = snap.firmware.get(node.device_id)
+    return None if status is None else status.last_check
+
+
 # The states of the Internet status sensor. Listing them as enum options is
 # what makes the automation editor offer them in a state trigger or condition.
 WAN_STATES = ("connected", "connecting", "disconnected", "other")
@@ -108,6 +128,15 @@ HUB_SENSORS: tuple[LinksysSensorDescription, ...] = (
         translation_key="firmware_version",
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda n, _s: n.firmware,
+    ),
+    LinksysSensorDescription(
+        key="dfs_status",
+        translation_key="dfs_status",
+        device_class=SensorDeviceClass.ENUM,
+        options=list(DFS_STATES),
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=_dfs_state,
+        exists_fn=lambda _n, s: _dfs_state(_n, s) is not None,
     ),
     LinksysSensorDescription(
         key="mesh_node_count",
@@ -270,6 +299,14 @@ NODE_SENSORS: tuple[LinksysSensorDescription, ...] = (
         entity_registry_enabled_default=False,
         value_fn=lambda n, _s: n.backhaul.signal_dbm if n.backhaul else None,
         exists_fn=lambda n, _s: n.role is NodeRole.CHILD,
+    ),
+    LinksysSensorDescription(
+        key="firmware_checked",
+        translation_key="firmware_checked",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=_firmware_checked,
+        exists_fn=lambda n, s: _firmware_checked(n, s) is not None,
     ),
     LinksysSensorDescription(
         key="ipv4_address",

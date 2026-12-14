@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 from datetime import timedelta
 from enum import StrEnum
@@ -10,13 +11,17 @@ from typing import TYPE_CHECKING
 from ..domain.models import NetworkMode, NodeRole
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
     from datetime import datetime
 
     from ..domain.models import HubSnapshot, SpeedTestResult
 
 DEBOUNCE_REFRESHES = 2
 ABSENT_LIMIT = 3
+# A node that reboots leaves the device list for minutes. It is only removed
+# from Home Assistant (which drops its Activity history) after being gone this
+# long, however fast the refreshes run.
+ABSENT_REMOVE_SECONDS = 900.0
 # Uptime is sampled with request latency; a shift below this is jitter.
 ONLINE_SINCE_TOLERANCE = timedelta(seconds=120)
 
@@ -56,6 +61,12 @@ class EventType(StrEnum):
     NODE_FIRMWARE_UPDATED = "node_firmware_updated"
     FIRMWARE_UPDATE_REQUESTED = "firmware_update_requested"
     FIRMWARE_UPDATE_STARTED = "firmware_update_started"
+    FIRMWARE_CHECK_REQUESTED = "firmware_check_requested"
+    FIRMWARE_CHECK_COMPLETED = "firmware_check_completed"
+    UPNP_CHANGED = "upnp_changed"
+    DFS_CHANGED = "dfs_changed"
+    GUEST_WIFI_CHANGED = "guest_wifi_changed"
+    SETTING_CHANGE_REQUESTED = "setting_change_requested"
 
 
 # Events about one node belong on that node's device page (Activity card).
@@ -138,10 +149,25 @@ class EventDetector:
     """Compare snapshots and emit events; never replays the initial state."""
 
     def __init__(
-        self, debounce: int = DEBOUNCE_REFRESHES, *, track_clients: bool = False
+        self,
+        debounce: int = DEBOUNCE_REFRESHES,
+        *,
+        track_clients: bool = False,
+        absent_seconds: float = 0.0,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
-        """Create a detector; client join and leave events are opt-in."""
+        """Create a detector; client join and leave events are opt-in.
+
+        A node is removed after ``ABSENT_LIMIT`` absent refreshes that also
+        span at least ``absent_seconds`` on ``clock``.
+        """
         self._debounce = debounce
+        self._absent_seconds = absent_seconds
+        self._clock = clock
+        self._absent_since: dict[str, float] = {}
+        self._names: dict[str, str] = {}
+        self._check_latest: datetime | None = None
+        self._flags: dict[str, bool | None] = {}
         self._track_clients = track_clients
         self._attached: dict[str, _Debounced[str | None]] = {}
         self._clients_seen = False
@@ -171,6 +197,8 @@ class EventDetector:
         self._reboot_events(snapshot, events)
         removed = self._node_events(snapshot, events)
         self._firmware_events(snapshot, events)
+        self._check_events(snapshot, events)
+        self._setting_events(snapshot, events)
         self._installed_events(snapshot, events)
         self._uplink_events(snapshot, events)
         self._activity_events(snapshot, events)
@@ -231,6 +259,8 @@ class EventDetector:
         current = {n.serial: n for n in snapshot.nodes}
         for serial, node in current.items():
             self._absent.pop(serial, None)
+            self._absent_since.pop(serial, None)
+            self._names[serial] = node.name
             tracker = self._online.setdefault(serial, _Debounced[bool](self._debounce))
             if tracker.observe(node.online):
                 kind = EventType.NODE_ONLINE if node.online else EventType.NODE_OFFLINE
@@ -239,14 +269,30 @@ class EventDetector:
                 events.append(LinksysEvent(EventType.NODE_ADDED, node.name, serial))
         self._known |= set(current)
         removed: list[str] = []
+        now = self._clock()
         for serial in sorted(self._known - set(current)):
             self._absent[serial] = self._absent.get(serial, 0) + 1
-            if self._absent[serial] >= ABSENT_LIMIT:
+            since = self._absent_since.setdefault(serial, now)
+            # A rebooting node drops out of the device list instead of
+            # showing as offline, so being absent counts as being offline.
+            absent_tracker = self._online.get(serial)
+            if absent_tracker is not None and absent_tracker.observe(False):
+                events.append(
+                    LinksysEvent(
+                        EventType.NODE_OFFLINE, self._names.get(serial), serial
+                    )
+                )
+            if (
+                self._absent[serial] >= ABSENT_LIMIT
+                and now - since >= self._absent_seconds
+            ):
                 removed.append(serial)
                 events.append(LinksysEvent(EventType.NODE_REMOVED, None, serial))
         for serial in removed:
             self._known.discard(serial)
             self._absent.pop(serial, None)
+            self._absent_since.pop(serial, None)
+            self._names.pop(serial, None)
             self._online.pop(serial, None)
             self._firmware.pop(serial, None)
             self._installed.pop(serial, None)
@@ -276,6 +322,65 @@ class EventDetector:
                     )
                 )
             self._firmware[node.serial] = version
+
+    def _check_events(self, snapshot: HubSnapshot, events: list[LinksysEvent]) -> None:
+        """Emit ``firmware_check_completed`` when the router finished a check.
+
+        The router stamps every finished check, whether the owner asked for it,
+        the router did it on its own schedule, or the Linksys app did. It checks
+        the mesh as one, so the newest stamp of any node counts, once.
+        """
+        stamps = [
+            status.last_check
+            for status in snapshot.firmware.values()
+            if status.last_check is not None
+        ]
+        if not stamps:
+            return
+        latest = max(stamps)
+        previous = self._check_latest
+        self._check_latest = latest
+        if not self._baseline or (previous is not None and latest <= previous):
+            return
+        offered = next(
+            (
+                s.available_version
+                for s in snapshot.firmware.values()
+                if s.available_version
+            ),
+            None,
+        )
+        events.append(
+            LinksysEvent(
+                EventType.FIRMWARE_CHECK_COMPLETED,
+                detail=offered,
+                data={"update_available": offered is not None},
+            )
+        )
+
+    def _setting_events(
+        self, snapshot: HubSnapshot, events: list[LinksysEvent]
+    ) -> None:
+        """Emit an event when UPnP, DFS or guest Wi-Fi is switched on or off.
+
+        The router states these explicitly, so they are not debounced. A change
+        made in the Linksys app is reported as well as one made from here.
+        """
+        settings = snapshot.settings
+        if settings is None:
+            return
+        for key, kind, value in (
+            ("upnp", EventType.UPNP_CHANGED, settings.upnp_enabled),
+            ("dfs", EventType.DFS_CHANGED, settings.dfs_enabled),
+            ("guest", EventType.GUEST_WIFI_CHANGED, settings.guest_enabled),
+        ):
+            if value is None:
+                continue
+            if self._baseline and self._flags.get(key) not in (None, value):
+                events.append(
+                    LinksysEvent(kind, detail="enabled" if value else "disabled")
+                )
+            self._flags[key] = value
 
     def _installed_events(
         self, snapshot: HubSnapshot, events: list[LinksysEvent]
