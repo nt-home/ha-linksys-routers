@@ -4,6 +4,12 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+### Added
+
+- `CLAUDE.md` with the agent working rules for this repository, pointing to the project documents in `docs/`
+- Modular Claude Code rules in `.claude/rules/` covering architecture, coding style, security, input validation, testing and coverage, releases and versioning
+- A "Development with Claude" section in the README
+
 ## [3.1.0] - 2026-12-08
 
 ### Added
