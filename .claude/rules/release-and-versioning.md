@@ -10,7 +10,6 @@ The keywords MUST, MUST NOT, SHOULD and MAY follow BCP 14 (RFC 2119 and RFC 8174
 
 - Claude MUST NOT push, tag or create or promote a release unless the user asks for it.
 - A published version MUST NOT be rewritten and a failed release MUST be deleted and rebuilt from a fixed commit.
-- A release MUST first publish as a pre-release with the zip and sbom.cdx.json and stay a pre-release for 7 days.
 
 ## Versioning
 

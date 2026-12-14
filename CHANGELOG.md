@@ -4,6 +4,20 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [3.1.2] - 2026-12-14
+
+### Added
+
+- `docs/rules/claude-rules-source-map.md`, which traces every rule in `.claude/rules/` to its project source document
+
+### Changed
+
+- `.claude/rules/release-and-versioning.md` no longer requires a release to publish as a pre-release for 7 days
+
+### Fixed
+
+- Stray backslash escapes and markdown-broken names in `.claude/rules/` (for example `**init**`, `snake*case` and `\*.key`) now read as written
+
 ## [3.1.1] - 2026-12-14
 
 ### Added
@@ -385,7 +399,8 @@ First stable release.
 - `reboot_node` and `refresh_now` actions, redacted diagnostics, repair issue for locked admin accounts.
 - Emulated JNAP router test harness (router mode, bridge mode, self-signed HTTPS, failure modes).
 
-[Unreleased]: https://github.com/nt-home/ha-linksys-routers/compare/v3.1.1...HEAD
+[Unreleased]: https://github.com/nt-home/ha-linksys-routers/compare/v3.1.2...HEAD
+[3.1.2]: https://github.com/nt-home/ha-linksys-routers/compare/v3.1.1...v3.1.2
 [3.1.1]: https://github.com/nt-home/ha-linksys-routers/compare/v3.1.0...v3.1.1
 [3.0.0]: https://github.com/nt-home/ha-linksys-routers/compare/v2.0.2...v3.0.0
 [2.0.2]: https://github.com/nt-home/ha-linksys-routers/compare/v2.0.1...v2.0.2
