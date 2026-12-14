@@ -1,6 +1,6 @@
 # HA Linksys Routers
 
-![Language](https://img.shields.io/badge/language-Python-blue) ![Version](https://img.shields.io/badge/version-3.1.0-informational) ![License](https://img.shields.io/badge/license-MIT-green) ![Build](https://img.shields.io/github/actions/workflow/status/nt-home/ha-linksys-routers/ci.yml)
+![Language](https://img.shields.io/badge/language-Python-blue) ![Version](https://img.shields.io/badge/version-3.1.1-informational) ![License](https://img.shields.io/badge/license-MIT-green) ![Build](https://img.shields.io/github/actions/workflow/status/nt-home/ha-linksys-routers/ci.yml)
 
 Local control of Linksys routers over the JNAP HTTP API: the Velop MX-series mesh (built for the MX2000 / Atlas 6, compatible with other MX models) and, from 3.0.0, the MAX-STREAM MR-series (verified on the MR7350 AX1800). No cloud. Not affiliated with Linksys.
 
@@ -291,6 +291,10 @@ automation:
 ## Contributing
 
 Contributions are welcome. Fork the [repository](https://github.com/nt-home/ha-linksys-routers), create a branch, make your changes, and open a pull request.
+
+## Claude Code
+
+The repository includes project instructions for Claude Code. `CLAUDE.md` at the root points to the requirement documents in `docs/`, and `.claude/rules/` holds the rules for agent conduct, quality gates, release and versioning, and the coding, security, testing and CI areas. Read `CLAUDE.md` before you change code with Claude Code.
 
 ## Tests
 

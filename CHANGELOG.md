@@ -4,6 +4,18 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [3.1.1] - 2026-12-14
+
+### Added
+
+- Claude Code project rules in `.claude/rules/` (18 files) covering agent conduct, quality gates, release and versioning, and the coding, security, testing and CI areas of the project
+- Git and pull request management instructions in `docs/instructions/git-and-pull-request-management.instructions.md`
+- Claude Code section in the README describing `CLAUDE.md` and `.claude/rules/`
+
+### Changed
+
+- `CLAUDE.md` now links the technical requirements document by its correct path, adds the architecture and release check commands to the quality gates, and no longer carries the project-specific section at the end
+
 ## [3.1.0] - 2026-12-08
 
 ### Added
@@ -373,7 +385,8 @@ First stable release.
 - `reboot_node` and `refresh_now` actions, redacted diagnostics, repair issue for locked admin accounts.
 - Emulated JNAP router test harness (router mode, bridge mode, self-signed HTTPS, failure modes).
 
-[Unreleased]: https://github.com/nt-home/ha-linksys-routers/compare/v3.0.0...HEAD
+[Unreleased]: https://github.com/nt-home/ha-linksys-routers/compare/v3.1.1...HEAD
+[3.1.1]: https://github.com/nt-home/ha-linksys-routers/compare/v3.1.0...v3.1.1
 [3.0.0]: https://github.com/nt-home/ha-linksys-routers/compare/v2.0.2...v3.0.0
 [2.0.2]: https://github.com/nt-home/ha-linksys-routers/compare/v2.0.1...v2.0.2
 [2.0.1]: https://github.com/nt-home/ha-linksys-routers/compare/v2.0.0...v2.0.1

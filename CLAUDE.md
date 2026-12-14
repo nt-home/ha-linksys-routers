@@ -12,7 +12,7 @@ The documents in `docs/` define the product. Follow them strictly. Read the rele
 | Repo layout, build order, tests, CI gates, release (REL-1), rollback | `docs/instructions/technical.implementation.instructions.md`           |
 | Layers, dependency rule, data flow, coordinator                      | `docs/requirements/layer.architecture.requirements.instructions.md`    |
 | Security requirements SR-001..SR-026, trust boundaries               | `docs/requirements/security.architecture.requirements.instructions.md` |
-| Stack, modules, APIs, performance, compliance                        | `docs/requirements/technical.requirements.instructions.md.md`          |
+| Stack, modules, APIs, performance, compliance                        | `docs/requirements/technical.requirements.instructions.md`             |
 | Product scope (when present)                                         | `docs/requirements/product.requirements.instructions.md`               |
 
 Precedence: security requirements win on security matters; otherwise the more specific document wins. If a document is silent or contradictory, stop, state the gap, and ask; never invent a requirement. Record deviations as a decision and update the document in the same change. Also read `docs/discovery/` if present.
@@ -95,9 +95,22 @@ mypy custom_components
 pylint custom_components
 pytest --cov-fail-under=95
 coverage report --include="*/domain/*,*/application/*" --fail-under=90
+coverage report --include="*/config_flow.py,*/diagnostics.py" --fail-under=100
 pytest -m security --no-cov
+pytest tests/test_architecture.py --no-cov
 pip-audit
 ```
+
+Before a release, and when a change touches refresh or event-loop code, also run:
+
+```bash
+pytest -m "perf or soak" --no-cov
+python -X dev -m pytest --no-cov
+pip-audit -r runtime-requirements.txt
+actionlint .github/workflows/*.yml   # when a workflow file changed
+```
+
+Run the six static checks in "SEC-CHECK" of the implementation instructions before a release and after a change to credentials, logging or networking. The first failing gate stops the sequence.
 
 All must pass with zero findings. hassfest and the HACS validation run in CI; keep `manifest.json`, `quality_scale.yaml` (every rule `done` or `exempt` with a reason) and `hacs.json` valid. If a command differs in the project's `pyproject.toml` or CI workflow, the project file wins and this list is updated.
 
@@ -128,9 +141,3 @@ Increase the manifest version at custom_components/<project_name>/manifest.json 
 ```
 
 Notes: bump the `version` per SemVer according to the change (patch for fixes, minor for features, major for breaking changes) before running the skills; `<project_name>` is the integration domain folder under `custom_components/`. The skill commit step creates a local commit only after its own confirmation prompt; never push, tag or release (REL-1 in the implementation instructions) unless the user asks.
-
-## Project-specific (ha_linksys_routers)
-
-- CI runs ruff, mypy, pylint, `pytest --cov-fail-under=95 --cov-branch`, the 90% layer-coverage gate and `pip-audit -r requirements_test.txt`.
-- The `security` marker is applied module-wide (`pytestmark`) in `test_security.py`, `test_security_parity.py`, `test_hardening.py` and `test_pinning.py`; CI runs `pytest -m security --no-cov`. Mark new security tests the same way.
-- Manifest and `pyproject.toml` versions must stay in step.
