@@ -17,6 +17,8 @@ _METADATA_ADDRESS = ipaddress.ip_address("169.254.169.254")
 # A final label made only of digits or a hex literal is read by the resolver as
 # a shorthand IPv4 address (``127.1``, ``2130706433``, ``0x7f.1``).
 _NUMERIC_TLD_RE = re.compile(r"^(0[xX][0-9A-Fa-f]*|[0-9]+)$")
+# A pinned certificate fingerprint: SHA-256 as 64 hexadecimal digits.
+_FINGERPRINT_RE = re.compile(r"^[0-9A-Fa-f]{64}$")
 
 
 def _is_forbidden(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
@@ -68,21 +70,9 @@ def validate_host(raw: str) -> str:
     return str(address)
 
 
-def validate_node_address(raw: str | None) -> str | None:
-    """Return a node address safe to receive the admin password, else None.
-
-    The address comes from the hub's own answer, so it is untrusted: only a
-    private IP literal is accepted, never a name or a public address.
-    """
-    if not raw:
-        return None
-    try:
-        address = ipaddress.ip_address(raw.strip())
-    except ValueError:
-        return None
-    if getattr(address, "scope_id", None) or _is_forbidden(address):
-        return None
-    return str(address) if address.is_private else None
+def is_fingerprint(value: object) -> bool:
+    """Return True when ``value`` is a SHA-256 fingerprint in hexadecimal."""
+    return isinstance(value, str) and bool(_FINGERPRINT_RE.fullmatch(value))
 
 
 def validate_port(port: int | None, *, use_ssl: bool) -> int:

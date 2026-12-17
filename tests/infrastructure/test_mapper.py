@@ -815,3 +815,77 @@ def test_stats_online_since() -> None:
 def test_stats_online_since_invalid(raw: Any) -> None:
     """Missing or invalid uptime leaves the boot time unknown."""
     assert mapper.map_stats({"uptimeSeconds": raw}).online_since is None
+
+
+# non-finite and oversized numbers ---------------------------------------------
+
+NON_FINITE: list[Any] = [
+    float("nan"),
+    float("inf"),
+    float("-inf"),
+    "NaN",
+    "Infinity",
+    "-Infinity",
+    "1e999",
+    10**400,
+    "9" * 400,
+]
+
+
+@pytest.mark.security
+@pytest.mark.parametrize("raw", NON_FINITE)
+def test_non_finite_numbers_are_unknown(raw: Any) -> None:
+    """NaN, infinity and numbers too large for a float map to None."""
+    stats = mapper.map_stats({"CPULoad": raw, "MemoryLoad": raw, "uptimeSeconds": raw})
+    assert stats.cpu_load is None
+    assert stats.memory_load is None
+    assert stats.online_since is None
+
+
+@pytest.mark.security
+@pytest.mark.parametrize("raw", [*NON_FINITE, 1e300, 10**30])
+def test_hostile_numbers_never_break_a_refresh(raw: Any) -> None:
+    """Every numeric field maps without raising, whatever the router sends."""
+    now = datetime(2026, 12, 16, tzinfo=UTC)
+    stats = mapper.map_stats({"uptimeSeconds": raw}, now)
+    assert stats.online_since is None
+    links = mapper.map_backhaul(
+        {
+            "backhaulDevices": [
+                {
+                    "deviceUUID": "node-2",
+                    "speedMbps": raw,
+                    "wirelessConnectionInfo": {"stationRSSI": raw},
+                }
+            ]
+        }
+    )
+    assert "node-2" in links
+    firmware = mapper.map_firmware(
+        {
+            "firmwareUpdateStatus": [
+                {"deviceUUID": "node-2", "pendingOperation": {"progressPercent": raw}}
+            ]
+        }
+    )
+    assert firmware["node-2"].progress_percent in (None, 0, 100)
+    speed = mapper.map_speed_test(
+        {
+            "speedTestResult": {
+                "exitCode": "Success",
+                "resultID": raw,
+                "latency": raw,
+                "downloadBandwidth": raw,
+            }
+        },
+        None,
+    )
+    assert speed is not None
+
+
+def test_uptime_at_the_bound_is_kept() -> None:
+    """A long but plausible uptime still gives a boot time."""
+    now = datetime(2026, 12, 16, tzinfo=UTC)
+    stats = mapper.map_stats({"uptimeSeconds": 10 * 365 * 24 * 3600}, now)
+    assert stats.online_since is not None
+    assert stats.online_since.year == 2016

@@ -1,0 +1,13 @@
+{
+  "mapper": "map_firmware",
+  "output": {
+    "firmwareUpdateStatus": [
+      {
+        "deviceUUID": "node-2",
+        "pendingOperation": {
+          "progressPercent": NaN
+        }
+      }
+    ]
+  }
+}

@@ -1,6 +1,6 @@
 # HA Linksys Routers
 
-![Language](https://img.shields.io/badge/language-Python-blue) ![Version](https://img.shields.io/badge/version-3.2.0-informational) ![License](https://img.shields.io/badge/license-MIT-green) ![Build](https://img.shields.io/github/actions/workflow/status/nt-home/ha-linksys-routers/ci.yml)
+![Language](https://img.shields.io/badge/language-Python-blue) ![Version](https://img.shields.io/badge/version-4.0.0-informational) ![License](https://img.shields.io/badge/license-MIT-green) ![Build](https://img.shields.io/github/actions/workflow/status/nt-home/ha-linksys-routers/ci.yml)
 
 Local control of Linksys routers over the JNAP HTTP API: the Velop MX-series mesh (built for the MX2000 / Atlas 6, compatible with other MX models) and, from 3.0.0, the MAX-STREAM MR-series (verified on the MR7350 AX1800). No cloud. Not affiliated with Linksys.
 
@@ -94,11 +94,11 @@ Add the integration from **Settings → Devices & services**. Configuration file
 - The channel scan and speed check entities appear only when the router firmware answers the matching JNAP actions (`nodes/setup/GetSelectedChannels`, `healthcheck/GetHealthCheckStatus`). Otherwise they are not created.
 - Speed check values are shown in Mbps (the router reports kbit/s), as diagnostic entities of the hub device. The **Speed check result** sensor (the router's exit code) is disabled by default. Diagnostics downloads include the last result without identifying data.
 - **Could not resolve the router's host name** means Home Assistant's own DNS failed, not the router. If you enter a host name (for example a reverse-proxy address), Home Assistant must be able to resolve it; check **Settings → System → Network → DNS servers** or enter the router's IP address instead.
-- **Could not reach the router: …** ends with the cause, for example `HTTP 502 (text/html) from 192.0.2.10, Server header: haproxy` (a reverse proxy answered, not the router), `the server closed the connection`, `TLS error: …` or the operating-system error for a refused connection. The text appears in the Home Assistant log when the hub is lost, in the setup retry reason and in the add-hub form log. An answer of HTTP 502, 503 or 504, or a connection closed without an answer, is a reachability problem: reads are repeated once at once, so a proxy that closed its idle connection to the router does not make every entity unavailable. Writes such as a reboot are never repeated. A redirect (for example HTTP to HTTPS on the proxy) is not followed; the message names the target scheme and host, so fix the port and **Use SSL** to match.
+- **Could not reach the router: …** ends with the cause, for example `HTTP 502 (text/html)` (a reverse proxy answered, not the router), `the server closed the connection`, `TLS error: SSLCertVerificationError` or an operating-system error code such as `ECONNREFUSED` for a refused connection. The cause never names an address, port or text chosen by the router or a proxy. The text appears in the Home Assistant log when the hub is lost, in the setup retry reason and in the add-hub form log. An answer of HTTP 502, 503 or 504, or a connection closed without an answer, is a reachability problem: reads are repeated once at once, so a proxy that closed its idle connection to the router does not make every entity unavailable. Writes such as a reboot are never repeated. A redirect (for example HTTP to HTTPS on the proxy) is not followed; the message names the target scheme (`redirects to an https address`), so fix the port and **Use SSL** to match.
 - **Use SSL** off sends the admin password unencrypted over your network.
 - With **Verify SSL certificate** off and pinning off, anyone who can impersonate the router can capture the password.
 - The host, port and password are encrypted in the config entry; the keys are a separate private file, `.storage/ha_linksys_routers.key`. If that file is lost, Home Assistant asks for the password again. The file is deleted when the last hub is removed. Anyone who can read your whole `.storage` folder or a full backup can read both files, so protect disk and backups. See [SECURITY.md](SECURITY.md).
-- Host names such as `localhost`, `127.1` or `*.localhost`, and loopback, link-local, multicast and reserved addresses, are refused. The fallback node reboot contacts only a private IP address reported by the router.
+- Host names such as `localhost`, `127.1` or `*.localhost`, and loopback, link-local, multicast and reserved addresses, are refused. The admin password is only ever sent to the address you configured: a child node is rebooted through the primary node (`core/Reboot2`), and a firmware without that action reports the reboot as not supported.
 - Client names, MACs and IPs are not exposed unless you enable presence tracking or client join and leave events; diagnostics are redacted.
 - In **Linksys options**, open the **Clients** card and switch on **Client join and leave events**. The integration reloads and each node gets a **Network client activity** event entity. In bridge mode the router reports no clients, so none is created.
 
@@ -317,7 +317,13 @@ Run the linters, type check and test suite against an emulated JNAP router (`tes
 ruff check . && ruff format --check . && mypy custom_components && pytest
 ```
 
-The suite covers the domain, infrastructure and application layers (including an import-rule test for the layers), the config flow, password encryption, key rotation and removal, address validation, administrator-only actions and buttons, audit records, repair issues, request ordering, certificate verification, certificate pinning, encrypted host and port, and the platforms.
+Run the performance and soak checks (refresh time and memory growth against the emulator) separately:
+
+```bash
+pytest -m "perf or soak" --no-cov
+```
+
+The suite covers the domain, infrastructure and application layers (including an import-rule test for the layers), the config flow, password encryption, key rotation and removal, address validation, administrator-only actions and buttons, audit records, repair issues, request ordering, certificate verification, certificate pinning, encrypted host and port, hostile router answers replayed from `tests/fixtures/payloads/`, and the platforms.
 
 ## License
 

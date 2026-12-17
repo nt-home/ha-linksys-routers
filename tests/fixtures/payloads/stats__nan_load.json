@@ -1,0 +1,8 @@
+{
+  "mapper": "map_stats",
+  "output": {
+    "CPULoad": NaN,
+    "MemoryLoad": NaN,
+    "uptimeSeconds": NaN
+  }
+}

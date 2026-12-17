@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
+from unittest.mock import patch
 
 import pytest
 from homeassistant.auth.const import GROUP_ID_ADMIN, GROUP_ID_USER
@@ -17,6 +19,7 @@ from custom_components.ha_linksys_routers.const import (
     EVENT_BUS_NAME,
     OPT_ALLOW_FIRMWARE_INSTALL,
 )
+from custom_components.ha_linksys_routers.domain.errors import CannotConnectError
 from tests.emulator.server import BASE, PRIMARY_SERIAL, Emulator
 
 if TYPE_CHECKING:
@@ -426,3 +429,128 @@ def test_dfs_status_states() -> None:
         shot = replace(base, settings=HubSettings(**flags))
         assert _dfs_state(node("A"), shot) == expected
     assert _firmware_checked(node("A"), base) is None
+
+
+async def test_slow_read_in_flight_during_a_switch_write_is_not_cached(
+    hass: HomeAssistant, mock_entry: MockConfigEntry, emulator: Emulator
+) -> None:
+    """A settings read that started before a write must not bring the old value back."""
+    coordinator = await _setup(hass, mock_entry, emulator)
+    assert hass.states.get(UPNP_SWITCH).state == "on"
+    real = coordinator.client.async_fetch_slow
+    started = asyncio.Event()
+    gate = asyncio.Event()
+    calls = 0
+
+    async def held_first_read(identity: Any) -> Any:
+        nonlocal calls
+        calls += 1
+        result = await real(identity)  # reads UPnP on, before the write
+        if calls == 1:
+            started.set()
+            await gate.wait()
+        return result
+
+    with patch.object(coordinator.client, "async_fetch_slow", held_first_read):
+        coordinator._slow_at = None  # a slow read is due in this refresh
+        first = hass.async_create_task(coordinator.async_refresh())
+        await started.wait()
+        # The write goes out at once; its own refresh waits for the first one.
+        written = asyncio.Event()
+        real_write = coordinator.client.async_set_upnp
+
+        async def tracked_write(enabled: bool) -> None:
+            await real_write(enabled)
+            written.set()
+
+        with patch.object(coordinator.client, "async_set_upnp", tracked_write):
+            write = hass.async_create_task(coordinator.async_set_setting("upnp", False))
+            await written.wait()
+        gate.set()
+        await asyncio.wait_for(asyncio.gather(first, write), 10)
+        await hass.async_block_till_done()
+        assert emulator.upnp_enabled is False
+        assert coordinator.data.settings.upnp_enabled is False
+        await coordinator.async_refresh()  # served from the slow cache
+        await hass.async_block_till_done()
+    assert coordinator.data.settings.upnp_enabled is False
+    assert hass.states.get(UPNP_SWITCH).state == "off"
+
+
+async def test_silence_after_a_firmware_check_is_an_outage(
+    hass: HomeAssistant, mock_entry: MockConfigEntry, emulator: Emulator
+) -> None:
+    """Only a scan or speed check may hide a silent hub; a check may not."""
+    coordinator = await _setup(hass, mock_entry, emulator)
+    await _press(hass, CHECK)
+    await hass.async_block_till_done()
+    with patch.object(
+        coordinator.client, "async_fetch_fast", side_effect=CannotConnectError
+    ):
+        await coordinator.async_refresh()
+    assert coordinator.last_update_success is False
+
+
+async def test_silence_after_a_setting_write_is_an_outage(
+    hass: HomeAssistant, mock_entry: MockConfigEntry, emulator: Emulator
+) -> None:
+    """A UPnP or DFS write does not make the hub stop answering."""
+    coordinator = await _setup(hass, mock_entry, emulator)
+    await coordinator.async_set_setting("dfs", True)
+    with patch.object(
+        coordinator.client, "async_fetch_fast", side_effect=CannotConnectError
+    ):
+        await coordinator.async_refresh()
+    assert coordinator.last_update_success is False
+
+
+async def test_silence_during_a_scan_is_tolerated_until_a_reboot(
+    hass: HomeAssistant, mock_entry: MockConfigEntry, emulator: Emulator
+) -> None:
+    """A scan keeps the last data; a reboot request ends that tolerance."""
+    coordinator = await _setup(hass, mock_entry, emulator)
+    await coordinator.async_start_channel_scan()
+    with patch.object(
+        coordinator.client, "async_fetch_fast", side_effect=CannotConnectError
+    ):
+        await coordinator.async_refresh()
+        assert coordinator.last_update_success is True
+    await coordinator.async_reboot_node(PRIMARY_SERIAL)
+    with patch.object(
+        coordinator.client, "async_fetch_fast", side_effect=CannotConnectError
+    ):
+        await coordinator.async_refresh()
+    assert coordinator.last_update_success is False
+
+
+async def test_install_reports_the_request_before_the_start(
+    hass: HomeAssistant, mock_entry: MockConfigEntry, emulator: Emulator
+) -> None:
+    """The refresh after an install reads it: requested, then started, at once."""
+    emulator.firmware = [
+        {
+            "deviceUUID": "node-2",
+            "lastSuccessfulCheckTime": "2026-12-01T00:00:00Z",
+            "availableUpdate": {"firmwareVersion": "1.1.9"},
+        }
+    ]
+    coordinator = await _setup(hass, mock_entry, emulator, allow_install=True)
+    events = _capture(hass)
+    await _press(hass, INSTALL)
+    await hass.async_block_till_done()
+    assert _types(events) == ["firmware_update_requested", "firmware_update_started"]
+    assert any(s.update_pending for s in coordinator.data.firmware.values())
+
+
+async def test_refused_install_leaves_no_install_window(
+    hass: HomeAssistant, mock_entry: MockConfigEntry, emulator: Emulator
+) -> None:
+    """A refused install does not keep the slow tier and fast polling busy."""
+    emulator.firmware = [
+        {"deviceUUID": "node-2", "availableUpdate": {"firmwareVersion": "1.1.9"}}
+    ]
+    coordinator = await _setup(hass, mock_entry, emulator, allow_install=True)
+    emulator.firmware_install_result = "ErrorSomething"
+    with pytest.raises(HomeAssistantError):
+        await coordinator.async_update_firmware()
+    assert coordinator._firmware_until == 0.0

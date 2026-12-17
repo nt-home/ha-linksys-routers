@@ -20,10 +20,7 @@ from custom_components.ha_linksys_routers.const import (
     DOMAIN,
 )
 from custom_components.ha_linksys_routers.domain.errors import InvalidHostError
-from custom_components.ha_linksys_routers.domain.validation import (
-    validate_host,
-    validate_node_address,
-)
+from custom_components.ha_linksys_routers.domain.validation import validate_host
 from custom_components.ha_linksys_routers.infrastructure.transport import (
     JnapTransport,
 )
@@ -55,23 +52,6 @@ def test_validate_host_rejects_loopback_aliases(host: str) -> None:
 @pytest.mark.parametrize("host", ["192.168.1.1", "router.lan", "my-router.example.com"])
 def test_validate_host_accepts_lan_targets(host: str) -> None:
     assert validate_host(host) == host
-
-
-@pytest.mark.parametrize(
-    ("raw", "expected"),
-    [
-        ("192.168.1.2", "192.168.1.2"),
-        (None, None),
-        ("", None),
-        ("evil.example.com", None),
-        ("8.8.8.8", None),
-        ("127.0.0.1", None),
-        ("169.254.169.254", None),
-        ("fe80::1%eth0", None),
-    ],
-)
-def test_validate_node_address(raw: str | None, expected: str | None) -> None:
-    assert validate_node_address(raw) == expected
 
 
 async def test_deeply_nested_json_is_unsupported_device(

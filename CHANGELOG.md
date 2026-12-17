@@ -4,6 +4,39 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [4.0.0] - 2026-12-17
+
+### Changed
+
+- The coordinator notifies entities only when the data changed; the consider-home window of presence trackers and the reboot grace period are timed instead of waiting for the next refresh
+- The device registry is updated only when node details change, and client departure events look clients up by MAC address
+- Performance (`perf`) and soak (`soak`) tests are registered and run in CI
+- Hostile router answers (NaN, infinity, numbers too large for a float) are stored as JSON files in `tests/fixtures/payloads/` and replayed by a security test
+- The pytest-asyncio fixture loop scope is set to `function` in `pyproject.toml`, which removes its deprecation warning
+- The README lists the performance and soak suite and the version 4.0.0
+- Changed the version to 4.0.0 in `manifest.json` and `pyproject.toml`; the major increment follows the removal of the child-node reboot through the node's own address
+
+### Fixed
+
+- A switch change (UPnP, DFS) or firmware check could be undone by a settings read that was already running
+- Events found by the first refresh after an outage were delivered while the event entities were still unavailable
+- A silent router was hidden as "busy" for 5 minutes after any action; this now applies only to a channel scan or speed check, and never after a reboot request
+- Saving the options while a child node restarted removed that node from the included nodes for good
+- Removing a device failed with an error while the hub entry was not loaded
+- A firmware install now fires `firmware_update_requested` before the refresh that shows the install, and that refresh reads the firmware state
+- A reboot wait no longer ends the fast refresh window of another action, and a reload ends pending waits at once instead of at their timeout
+- Stale node devices are removed with the current device registry API instead of the one deprecated in Home Assistant 2026.12
+
+### Security
+
+- **Breaking:** A child node is no longer rebooted by sending the admin password to the address the router reports for it; credentials go only to the configured host, and a firmware without `core/Reboot2` reports the reboot as not supported
+- Connection errors no longer carry the router's IP address and port, the `Server` header or a redirect's host: the cause is an error code (for example `ECONNREFUSED`), the HTTP status and media type, or the redirect scheme
+- JNAP result codes and media types that are not plain identifiers are rejected, so router text never reaches logs, errors or repair messages
+- NaN, infinity and out-of-range numbers from the router are mapped to unknown instead of breaking every refresh
+- A damaged stored certificate pin fails closed and asks for reauthentication; a pin mismatch is raised without the chained library error
+- The device serial is no longer part of the coordinator name written to the Home Assistant log or of the account-locked repair issue id (an issue of the old form is still cleared); reboot log lines name the node role, not the node name
+- The TLS context used to read the router certificate is built once in the executor, not on the event loop
+
 ## [3.2.0] - 2026-12-14
 
 ### Added
@@ -434,7 +467,8 @@ First stable release.
 - `reboot_node` and `refresh_now` actions, redacted diagnostics, repair issue for locked admin accounts.
 - Emulated JNAP router test harness (router mode, bridge mode, self-signed HTTPS, failure modes).
 
-[Unreleased]: https://github.com/nt-home/ha-linksys-routers/compare/v3.2.0...HEAD
+[Unreleased]: https://github.com/nt-home/ha-linksys-routers/compare/v4.0.0...HEAD
+[4.0.0]: https://github.com/nt-home/ha-linksys-routers/compare/v3.2.0...v4.0.0
 [3.2.0]: https://github.com/nt-home/ha-linksys-routers/compare/v3.1.3...v3.2.0
 [3.1.3]: https://github.com/nt-home/ha-linksys-routers/compare/v3.1.2...v3.1.3
 [3.1.2]: https://github.com/nt-home/ha-linksys-routers/compare/v3.1.1...v3.1.2

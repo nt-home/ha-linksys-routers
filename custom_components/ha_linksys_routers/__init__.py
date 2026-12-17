@@ -175,8 +175,15 @@ async def async_remove_entry(hass: HomeAssistant, entry: LinksysConfigEntry) -> 
 async def async_remove_config_entry_device(
     hass: HomeAssistant, entry: LinksysConfigEntry, device_entry: DeviceEntry
 ) -> bool:
-    """Refuse to remove devices that are still present on the mesh."""
-    serials = {n.serial for n in entry.runtime_data.data.nodes}
+    """Refuse to remove devices that are still present on the mesh.
+
+    When the entry is not loaded nothing is known to be present, so the
+    device may go.
+    """
+    coordinator: LinksysCoordinator | None = getattr(entry, "runtime_data", None)
+    if coordinator is None:
+        return True
+    serials = {n.serial for n in coordinator.data.nodes}
     return not any(
         domain == DOMAIN and serial in serials
         for domain, serial in device_entry.identifiers

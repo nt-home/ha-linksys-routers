@@ -893,3 +893,40 @@ async def test_options_keep_tracked_clients_when_field_hidden(
         {"refresh": {OPT_FAST_INTERVAL: 30, OPT_SLOW_INTERVAL: 20}, "presence": {}},
     )
     assert result["data"][OPT_TRACKED_CLIENTS] == ["AA:BB:CC:DD:EE:01"]
+
+
+@pytest.mark.parametrize("prior", [True, False])
+async def test_options_keep_a_child_that_is_away(
+    hass: HomeAssistant, emulator: Emulator, mock_entry: MockConfigEntry, prior: bool
+) -> None:
+    """A child rebooting while the options are saved stays included."""
+    mock_entry.add_to_hass(hass)
+    if prior:
+        hass.config_entries.async_update_entry(
+            mock_entry, options={OPT_INCLUDED_CHILDREN: [CHILD_2, CHILD_3]}
+        )
+    assert await hass.config_entries.async_setup(mock_entry.entry_id)
+    await hass.async_block_till_done()
+    office = emulator.devices.pop(2)
+    assert office["unit"]["serialNumber"] == CHILD_3
+    await mock_entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    assert CHILD_3 not in {n.serial for n in mock_entry.runtime_data.all_nodes}
+
+    form = await hass.config_entries.options.async_init(mock_entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        form["flow_id"],
+        {
+            "refresh": {OPT_FAST_INTERVAL: 60, OPT_SLOW_INTERVAL: 30},
+            "nodes": {
+                _k(LABEL_1, "Name"): "Living Room",
+                _k(LABEL_2, "Name"): "Bedroom",
+                _k(LABEL_2, "Remove node"): False,
+            },
+            "presence": {},
+        },
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert CHILD_3 in mock_entry.options[OPT_INCLUDED_CHILDREN]
+    assert CHILD_2 in mock_entry.options[OPT_INCLUDED_CHILDREN]

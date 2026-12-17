@@ -1,0 +1,6 @@
+{
+  "mapper": "map_stats",
+  "output": {
+    "uptimeSeconds": 1e+300
+  }
+}

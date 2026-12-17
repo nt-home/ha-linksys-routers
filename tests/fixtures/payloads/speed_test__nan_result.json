@@ -1,0 +1,14 @@
+{
+  "mapper": "map_speed_test",
+  "extra_args": [
+    null
+  ],
+  "output": {
+    "speedTestResult": {
+      "exitCode": "Success",
+      "resultID": "nan",
+      "latency": NaN,
+      "downloadBandwidth": "Infinity"
+    }
+  }
+}

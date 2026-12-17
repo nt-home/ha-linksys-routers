@@ -16,7 +16,7 @@ Target response times: critical 7 days, high 30 days, medium 90 days.
 - **Audit log.** Security-relevant events (setup, reauthentication, reconfiguration, option changes, failed authentication, reboot, channel scan, speed check, key rotation, access denied, and a connection saved over plain HTTP or without certificate checks) are written by the `custom_components.ha_linksys_routers.audit` logger as `audit event=… outcome=… entry=… [user=<Home Assistant user id>]`. They never contain a password, key, host or address. Home Assistant keeps the log in `home-assistant.log`; its retention is set by the host.
 - **Repair issues.** A hub reached over plain HTTP, or over HTTPS with certificate verification off, shows a warning under Settings → Repairs until the connection is changed.
 - Only one request is in flight per hub, and the whole setup check is bounded to 30 seconds, so a slow router cannot be hit by overlapping logins.
-- Addresses are validated: loopback, link-local, multicast, reserved and shorthand forms such as `127.1` are refused, and the fallback reboot only contacts a private IP address reported by the hub.
+- Addresses are validated: loopback, link-local, multicast, reserved and shorthand forms such as `127.1` are refused. Credentials are sent only to the configured host, never to an address reported by the hub, so a child node is rebooted only through the primary node.
 
 ## Supported versions
 

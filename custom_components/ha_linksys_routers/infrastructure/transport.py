@@ -4,8 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import errno
 import json
 import logging
+import re
+import socket
+import ssl
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -49,6 +53,12 @@ RESULT_UNKNOWN_ACTION = "_ErrorUnknownAction"
 _AUTH_RESULTS = frozenset({"_ErrorUnauthorized", "ErrorInvalidAdminPassword"})
 _LOCK_RESULTS = frozenset({"ErrorAdminAccountLocked", "ErrorPasswordCheckDelayed"})
 _IN_PROGRESS_RESULT = "ErrorAutoChannelSelectionAlreadyInProgress"
+# A JNAP result code is a short identifier; anything else is not a JNAP answer
+# and must never reach an error message, a log line or a repair placeholder.
+_RESULT_RE = re.compile(r"^[A-Za-z0-9_]{1,64}$")
+_MEDIA_TYPE_RE = re.compile(r"^[A-Za-z0-9.+-]{1,64}/[A-Za-z0-9.+-]{1,64}$")
+# Redirect schemes named in an error; any other scheme is reported as "other".
+_REDIRECT_SCHEMES = frozenset({"http", "https"})
 
 
 class _TransientError(CannotConnectError):
@@ -130,8 +140,9 @@ class JnapTransport:
         """Return a representation that excludes credentials."""
         return f"JnapTransport(port={self._port}, ssl={self._use_ssl})"
 
-    def _url(self, host: str | None = None) -> str:
-        target = host or self._host
+    def _url(self) -> str:
+        """Return the JNAP endpoint of the configured, validated host only."""
+        target = self._host
         if ":" in target:
             target = f"[{target}]"
         scheme = "https" if self._use_ssl else "http"
@@ -143,7 +154,6 @@ class JnapTransport:
         body: object,
         *,
         authenticated: bool,
-        host: str | None,
         read_only: bool,
     ) -> Any:
         """Send one request, repeating a read once after a transient failure.
@@ -154,17 +164,13 @@ class JnapTransport:
         """
         async with self._lock:
             try:
-                return await self._send(
-                    action, body, authenticated=authenticated, host=host
-                )
+                return await self._send(action, body, authenticated=authenticated)
             except _TransientError as exc:
                 if not read_only:
                     raise
                 _LOGGER.debug("Repeating a read after: %s", exc)
             await asyncio.sleep(RETRY_DELAY)
-            return await self._send(
-                action, body, authenticated=authenticated, host=host
-            )
+            return await self._send(action, body, authenticated=authenticated)
 
     async def _send(
         self,
@@ -172,7 +178,6 @@ class JnapTransport:
         body: object,
         *,
         authenticated: bool,
-        host: str | None,
     ) -> Any:
         headers = {
             "Content-Type": "application/json",
@@ -184,7 +189,7 @@ class JnapTransport:
         timeout = aiohttp.ClientTimeout(total=TOTAL_TIMEOUT, connect=CONNECT_TIMEOUT)
         try:
             async with self._session.post(
-                self._url(host),
+                self._url(),
                 json=body,
                 headers=headers,
                 timeout=timeout,
@@ -197,15 +202,15 @@ class JnapTransport:
                     raise _TransientError(_describe(resp))
                 if resp.status != 200:
                     raise UnsupportedDeviceError(_describe(resp))
-                content_type = resp.content_type
+                content_type = _content_type(resp)
                 raw = await _read_limited(resp)
         except TimeoutError as exc:
             raise ConnectionTimeoutError(
                 f"no answer within {TOTAL_TIMEOUT} seconds"
             ) from exc
-        except aiohttp.ServerFingerprintMismatch as exc:
+        except aiohttp.ServerFingerprintMismatch:
             # Fail closed, and keep both fingerprints and the host out of the text.
-            raise CertificateMismatchError from exc
+            raise CertificateMismatchError from None
         except aiohttp.ClientConnectorDNSError as exc:
             # A name that does not resolve is a DNS problem on the Home
             # Assistant side, not a router problem: report it distinctly.
@@ -229,14 +234,12 @@ class JnapTransport:
         request: Mapping[str, Any] | None = None,
         *,
         authenticated: bool = True,
-        host: str | None = None,
     ) -> Mapping[str, Any]:
         """Run one action and return its output, raising on a non-OK result."""
         data = await self._post(
             action,
             dict(request or {}),
             authenticated=authenticated,
-            host=host,
             read_only=_is_read(action),
         )
         response = _parse_single(data)
@@ -252,7 +255,6 @@ class JnapTransport:
             ACTION_TRANSACTION,
             body,
             authenticated=authenticated,
-            host=None,
             read_only=all(_is_read(a.action) for a in actions),
         )
         return _parse_transaction(data, len(actions))
@@ -266,42 +268,58 @@ def _is_read(action: str) -> bool:
     return action.rsplit("/", 1)[-1].startswith("Get")
 
 
+def os_error_name(exc: BaseException) -> str:
+    """Return a secret-free name for a low-level connection error.
+
+    The operating-system text of a failed connect names the address and port
+    (``Connect call failed ('192.0.2.1', 443)``), so only the symbolic errno
+    (``ECONNREFUSED``) or the exception class is used.
+    """
+    if isinstance(exc, socket.gaierror):
+        return "name resolution failed"
+    if isinstance(exc, OSError) and not isinstance(exc, ssl.SSLError):
+        code = exc.errno if isinstance(exc.errno, int) else None
+        if code is not None and code in errno.errorcode:
+            return errno.errorcode[code]
+    return type(exc).__name__
+
+
 def _reason(exc: aiohttp.ClientError) -> str:
     """Return a short, secret-free cause for a failed connection."""
     if isinstance(exc, aiohttp.ServerDisconnectedError):
         return "the server closed the connection"
-    cause = getattr(exc, "os_error", exc)
-    detail = (
-        cause.strerror
-        if isinstance(cause, OSError) and cause.strerror
-        else type(cause).__name__
-    )
+    detail = os_error_name(getattr(exc, "os_error", exc))
     if isinstance(exc, aiohttp.ClientSSLError):
         return f"TLS error: {detail}"
-    return str(detail)
+    return detail
 
 
 def _describe(resp: aiohttp.ClientResponse) -> str:
-    """Describe an unexpected answer: status, type, answering address, server."""
-    peer = None
-    if resp.connection is not None and resp.connection.transport is not None:
-        peer = resp.connection.transport.get_extra_info("peername")
-    address = peer[0] if peer else "unknown"
-    server = resp.headers.get("Server", "none")
-    text = (
-        f"HTTP {resp.status} ({resp.content_type}) "
-        f"from {address}, Server header: {server}"
-    )
+    """Describe an unexpected answer by HTTP status and content type only.
+
+    The answering address, the ``Server`` header (text chosen by the device or
+    a proxy) and a redirect's host are left out: they identify the network
+    and are not safe to log.
+    """
+    text = f"HTTP {resp.status} ({_content_type(resp)})"
     if 300 <= resp.status < 400 and (location := resp.headers.get("Location")):
-        # Scheme and host only: a redirect is a proxy rule, and the path may
-        # carry data that does not belong in a log.
         target = URL(location)
-        text += (
-            f", redirects to {target.scheme}://{target.host}"
-            if target.is_absolute()
-            else ", redirects to another path on the same host"
-        )
+        if not target.is_absolute():
+            return f"{text}, redirects to another path on the same host"
+        if target.scheme in _REDIRECT_SCHEMES:
+            return f"{text}, redirects to an {target.scheme} address"
+        return f"{text}, redirects to another scheme"
     return text
+
+
+def _content_type(resp: aiohttp.ClientResponse) -> str:
+    """Return the media type of an answer, or ``unknown`` when malformed.
+
+    The header is chosen by the device or a proxy, so only a plain
+    ``type/subtype`` token reaches an error message.
+    """
+    media = resp.content_type
+    return media if _MEDIA_TYPE_RE.fullmatch(media) else "unknown"
 
 
 async def _read_limited(resp: aiohttp.ClientResponse) -> bytes:
@@ -318,8 +336,8 @@ async def _read_limited(resp: aiohttp.ClientResponse) -> bytes:
 
 def _result_of(data: Mapping[str, Any]) -> str:
     result = data.get("result", data.get("response"))
-    if not isinstance(result, str):
-        raise UnsupportedDeviceError
+    if not isinstance(result, str) or not _RESULT_RE.fullmatch(result):
+        raise UnsupportedDeviceError("the answer has no valid JNAP result code")
     return result
 
 

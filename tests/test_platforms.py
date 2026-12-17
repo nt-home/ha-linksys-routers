@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
-from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.ha_linksys_routers.const import (
     DOMAIN,
@@ -351,10 +353,49 @@ async def test_account_locked_creates_repair(
     emulator.password = "changed-password"  # noqa: S105
     emulator.locked = True
     await _refresh(hass, coordinator)
-    issue = ir.async_get(hass).async_get_issue(
-        DOMAIN, f"account_locked_{PRIMARY_SERIAL}"
-    )
+    registry = ir.async_get(hass)
+    # Keyed by the entry like the other issues: the serial stays out of it.
+    issue = registry.async_get_issue(DOMAIN, f"account_locked_{mock_entry.entry_id}")
     assert issue is not None
+    assert registry.async_get_issue(DOMAIN, f"account_locked_{PRIMARY_SERIAL}") is None
+
+
+async def test_success_clears_locked_issues_of_both_id_forms(
+    hass: HomeAssistant, mock_entry: MockConfigEntry
+) -> None:
+    """A good refresh deletes the issue, also one an earlier version keyed by serial."""
+    from homeassistant.helpers import issue_registry as ir  # noqa: PLC0415
+
+    coordinator = await _setup(hass, mock_entry)
+    for issue_id in (
+        f"account_locked_{PRIMARY_SERIAL}",
+        f"account_locked_{mock_entry.entry_id}",
+    ):
+        ir.async_create_issue(
+            hass,
+            DOMAIN,
+            issue_id,
+            is_fixable=False,
+            severity=ir.IssueSeverity.ERROR,
+            translation_key="account_locked",
+        )
+    await _refresh(hass, coordinator)
+    registry = ir.async_get(hass)
+    assert registry.async_get_issue(DOMAIN, f"account_locked_{PRIMARY_SERIAL}") is None
+    assert (
+        registry.async_get_issue(DOMAIN, f"account_locked_{mock_entry.entry_id}")
+        is None
+    )
+
+
+@pytest.mark.security
+async def test_coordinator_name_carries_no_serial(
+    hass: HomeAssistant, mock_entry: MockConfigEntry
+) -> None:
+    """Home Assistant logs the coordinator name: it must not be the serial."""
+    coordinator = await _setup(hass, mock_entry)
+    assert PRIMARY_SERIAL not in coordinator.name
+    assert coordinator.always_update is False
 
 
 async def test_setup_retry_when_unreachable(
@@ -484,6 +525,21 @@ async def test_device_removal_guard(
         config_entry_id=mock_entry.entry_id, identifiers={(DOMAIN, "GHOST")}
     )
     assert await async_remove_config_entry_device(hass, mock_entry, ghost)
+
+
+async def test_device_removal_when_entry_not_loaded(
+    hass: HomeAssistant, mock_entry: MockConfigEntry
+) -> None:
+    """Without runtime data nothing is known to be present: removal is allowed."""
+    from custom_components.ha_linksys_routers import (  # noqa: PLC0415
+        async_remove_config_entry_device,
+    )
+
+    mock_entry.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=mock_entry.entry_id, identifiers={(DOMAIN, PRIMARY_SERIAL)}
+    )
+    assert await async_remove_config_entry_device(hass, mock_entry, device)
 
 
 async def test_password_never_logged(
@@ -1269,3 +1325,146 @@ async def test_events_see_the_new_snapshot(
     emulator.wan_status = "Disconnected"
     await _refresh(hass, coordinator, 2)
     assert seen == [False]
+
+
+async def test_events_fire_after_the_refresh_succeeded(
+    hass: HomeAssistant, mock_entry: MockConfigEntry, emulator: Emulator
+) -> None:
+    """An event found by the refresh after an outage reaches an available entity."""
+    entity_id = "event.living_room_network_events"
+    coordinator = await _setup(hass, mock_entry)
+    seen: list[tuple[str, bool, str | None, str | None]] = []
+
+    @callback
+    def _record(event: Any) -> None:
+        state = hass.states.get(entity_id)
+        seen.append(
+            (
+                event.type.value,
+                coordinator.last_update_success,
+                state.state if state else None,
+                state.attributes.get("event_type") if state else None,
+            )
+        )
+
+    unsubscribe = coordinator.async_subscribe_events(_record)
+    emulator.fail_next = ["500"]
+    await _refresh(hass, coordinator)
+    assert not coordinator.last_update_success
+    assert hass.states.get(entity_id).state == "unavailable"
+    emulator.uptime_seconds = 10  # the hub restarted while it was away
+    await _refresh(hass, coordinator)
+    unsubscribe()
+    assert [s[0] for s in seen] == ["node_rebooted"]
+    _, success, state, event_type = seen[0]
+    assert success is True
+    assert state not in (None, "unavailable", "unknown")
+    assert event_type == "node_rebooted"
+
+
+async def test_tracker_turns_away_when_consider_home_ends(
+    hass: HomeAssistant,
+    mock_entry: MockConfigEntry,
+    emulator: Emulator,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """The window end is timed: no new data is needed to mark a client away."""
+    mock_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        mock_entry,
+        options={OPT_TRACKED_CLIENTS: ["aa:bb:cc:00:00:01"], "consider_home": 60},
+    )
+    coordinator = await _setup(hass, mock_entry)
+    emulator.devices[3]["connections"] = []
+    await _refresh(hass, coordinator)
+    assert hass.states.get("device_tracker.client_1").state == "home"
+    await _refresh(hass, coordinator)  # unchanged data: no listener runs
+    freezer.tick(61)
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert hass.states.get("device_tracker.client_1").state == "not_home"
+
+
+async def test_tracker_return_cancels_the_pending_expiry(
+    hass: HomeAssistant,
+    mock_entry: MockConfigEntry,
+    emulator: Emulator,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A client back inside the window stays home when the old timer would fire."""
+    mock_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        mock_entry,
+        options={OPT_TRACKED_CLIENTS: ["aa:bb:cc:00:00:01"], "consider_home": 60},
+    )
+    coordinator = await _setup(hass, mock_entry)
+    saved = emulator.devices[3]["connections"]
+    emulator.devices[3]["connections"] = []
+    await _refresh(hass, coordinator)
+    emulator.devices[3]["connections"] = saved
+    await _refresh(hass, coordinator)
+    freezer.tick(61)
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert hass.states.get("device_tracker.client_1").state == "home"
+    assert await hass.config_entries.async_unload(mock_entry.entry_id)
+
+
+async def test_device_registry_is_synced_only_on_change(
+    hass: HomeAssistant, mock_entry: MockConfigEntry, emulator: Emulator
+) -> None:
+    """Refreshes that change nothing about the nodes leave the registry alone."""
+    coordinator = await _setup(hass, mock_entry)
+    registry = dr.async_get(hass)
+    with patch.object(
+        registry, "async_get_or_create", wraps=registry.async_get_or_create
+    ) as create:
+        emulator.wan_status = "Disconnected"  # new data, same nodes
+        await _refresh(hass, coordinator, 2)
+        assert create.call_count == 0
+        emulator.devices[1]["properties"] = [
+            {"name": "userDeviceName", "value": "Guest room"}
+        ]
+        await _refresh(hass, coordinator)
+        assert create.call_count == 3
+
+
+async def test_stale_node_device_is_removed_without_deprecated_api(
+    hass: HomeAssistant, mock_entry: MockConfigEntry, emulator: Emulator
+) -> None:
+    """A node switched off in the options is removed with async_remove_device."""
+    coordinator = await _setup(hass, mock_entry)
+    registry = dr.async_get(hass)
+    hass.config_entries.async_update_entry(
+        mock_entry, options={"included_children": ["12K10M22222222"]}
+    )
+    with (
+        patch.object(
+            registry, "async_update_device", wraps=registry.async_update_device
+        ) as update,
+        patch.object(
+            registry, "async_remove_device", wraps=registry.async_remove_device
+        ) as remove,
+    ):
+        await _refresh(hass, coordinator)
+    assert remove.call_count == 1
+    assert all("remove_config_entry_id" not in c.kwargs for c in update.mock_calls)
+    assert (
+        registry.async_get_device_by_identifier(
+            (DOMAIN, "12K10M33333333"), mock_entry.entry_id
+        )
+        is None
+    )
+
+
+async def test_reboot_log_names_the_role_not_the_node(
+    hass: HomeAssistant,
+    mock_entry: MockConfigEntry,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The info line for a reboot carries no node name (user or device text)."""
+    coordinator = await _setup(hass, mock_entry)
+    with caplog.at_level("INFO"):
+        await coordinator.async_reboot_node("12K10M33333333")
+    assert "Reboot requested for a child node" in caplog.text
+    assert "Office" not in caplog.text

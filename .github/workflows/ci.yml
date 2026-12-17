@@ -44,6 +44,8 @@ jobs:
         run: coverage report --include="*/domain/*,*/application/*" --fail-under=90
       - name: Security suite
         run: pytest -m security --no-cov
+      - name: Performance and soak suite
+        run: pytest -m "perf or soak" --no-cov
       - name: Dependency advisory scan
         # EXC-06 in SECURITY.md: orjson 3.13.0 has no fixed release; review by 2027-01-15.
         run: >-

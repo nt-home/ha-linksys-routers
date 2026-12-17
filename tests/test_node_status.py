@@ -6,14 +6,18 @@ import asyncio
 from unittest.mock import patch
 
 import pytest
+from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
-from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.ha_linksys_routers.application.reboot import RebootWatch
-from custom_components.ha_linksys_routers.const import DOMAIN
+from custom_components.ha_linksys_routers.const import (
+    DOMAIN,
+    REBOOT_OFFLINE_GRACE_SECONDS,
+)
 from custom_components.ha_linksys_routers.domain.errors import CannotConnectError
 from tests.emulator.server import PRIMARY_SERIAL, Emulator
 from tests.test_platforms import _refresh, _setup
@@ -193,9 +197,98 @@ async def test_reboot_wait_grace_without_offline(
             coordinator.async_reboot_node(OFFICE_SERIAL, wait_timeout=30),
             "reboot wait",
         )
-        await _until_waiting(coordinator)
-        await _refresh(hass, coordinator)
+        # The grace timer decides: no refresh (and no changed data) is needed.
         await asyncio.wait_for(task, 5)
+
+
+async def test_reboot_wait_grace_needs_no_new_data(
+    hass: HomeAssistant, mock_entry: MockConfigEntry, freezer: FrozenDateTimeFactory
+) -> None:
+    """With unchanged data the coordinator notifies nobody; the grace timer does."""
+    coordinator = await _setup(hass, mock_entry)
+    task = hass.async_create_background_task(
+        coordinator.async_reboot_node(OFFICE_SERIAL, wait_timeout=600),
+        "reboot wait",
+    )
+    # The frozen clock stops timed sleeps: yield to the loop instead.
+    for _ in range(100_000):
+        if coordinator._waiting:
+            break
+        await asyncio.sleep(0)
+    assert coordinator._waiting
+    await _refresh(hass, coordinator)  # same snapshot: no listener runs
+    assert not task.done()
+    freezer.tick(REBOOT_OFFLINE_GRACE_SECONDS + 1)
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    for _ in range(1000):
+        if task.done():
+            break
+        await asyncio.sleep(0)
+    done = task.done()
+    task.cancel()
+    assert done
+    assert task.exception() is None
+    assert coordinator._waiting == 0
+
+
+async def test_unload_ends_a_pending_wait(
+    hass: HomeAssistant, mock_entry: MockConfigEntry
+) -> None:
+    """A reload does not leave a reboot wait hanging until its timeout."""
+    coordinator = await _setup(hass, mock_entry)
+    task = hass.async_create_background_task(
+        coordinator.async_reboot_node(OFFICE_SERIAL, wait_timeout=1800),
+        "reboot wait",
+    )
+    await _until_waiting(coordinator)
+    assert await hass.config_entries.async_unload(mock_entry.entry_id)
+    with pytest.raises(HomeAssistantError) as err:
+        await asyncio.wait_for(task, 5)
+    assert err.value.translation_key == "no_hub"
+    assert coordinator._waiters == set()
+
+
+async def test_reboot_wait_keeps_other_fast_poll_windows(
+    hass: HomeAssistant, mock_entry: MockConfigEntry
+) -> None:
+    """The end of a wait does not cut short the window another action set."""
+    coordinator = await _setup(hass, mock_entry)
+    with patch(
+        "custom_components.ha_linksys_routers.coordinator.REBOOT_OFFLINE_GRACE_SECONDS",
+        0,
+    ):
+        task = hass.async_create_background_task(
+            coordinator.async_reboot_node(OFFICE_SERIAL, wait_timeout=30),
+            "reboot wait",
+        )
+        coordinator._active_until = 10**12  # a scan started meanwhile
+        await asyncio.wait_for(task, 5)
+    assert coordinator._active_until == 10**12
+
+
+async def test_reboot_without_reboot2_is_not_supported(
+    hass: HomeAssistant, mock_entry: MockConfigEntry, emulator: Emulator
+) -> None:
+    """A firmware without Reboot2 reports not supported; no other host is tried."""
+    coordinator = await _setup(hass, mock_entry)
+    emulator.unknown_actions.add("http://linksys.com/jnap/core/Reboot2")
+    with pytest.raises(HomeAssistantError) as err:
+        await coordinator.async_reboot_node(OFFICE_SERIAL)
+    assert err.value.translation_key == "not_supported"
+    assert emulator.reboots == []
+
+
+async def test_reboot_refused_by_the_router_is_translated(
+    hass: HomeAssistant, mock_entry: MockConfigEntry, emulator: Emulator
+) -> None:
+    """Any other refusal reads as a failed reboot and can be retried at once."""
+    coordinator = await _setup(hass, mock_entry)
+    emulator.status_override = 404
+    with pytest.raises(HomeAssistantError) as err:
+        await coordinator.async_reboot_node(OFFICE_SERIAL)
+    assert err.value.translation_key == "reboot_failed"
+    assert OFFICE_SERIAL not in coordinator._reboot_at
 
 
 async def test_reboot_action_rejects_short_timeout(

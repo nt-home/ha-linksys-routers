@@ -6,8 +6,9 @@ import time
 from typing import TYPE_CHECKING
 
 from homeassistant.components.device_tracker import ScannerEntity, SourceType
-from homeassistant.core import callback
+from homeassistant.core import CALLBACK_TYPE, callback
 from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import (
@@ -19,6 +20,8 @@ from .const import (
 from .coordinator import LinksysCoordinator
 
 if TYPE_CHECKING:
+    from datetime import datetime
+
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
@@ -47,6 +50,7 @@ class LinksysTracker(CoordinatorEntity[LinksysCoordinator], ScannerEntity):
         self._mac = client.mac
         self._consider_home = consider_home
         self._last_seen: float | None = time.monotonic() if client.connected else None
+        self._expiry: CALLBACK_TYPE | None = None
         self._attr_unique_id = client.mac
         self._attr_entity_registry_enabled_default = enabled_default
         self._attr_name = None
@@ -57,12 +61,44 @@ class LinksysTracker(CoordinatorEntity[LinksysCoordinator], ScannerEntity):
     def _client(self) -> Client | None:
         return self.coordinator.data.client_by_mac.get(self._mac)
 
+    async def async_added_to_hass(self) -> None:
+        """Cancel a pending consider-home expiry when the entity goes away."""
+        await super().async_added_to_hass()
+        self.async_on_remove(self._cancel_expiry)
+
     @callback
     def _handle_coordinator_update(self) -> None:
         client = self._client()
         if client is not None and client.connected:
             self._last_seen = time.monotonic()
+            self._cancel_expiry()
+        else:
+            self._schedule_expiry()
         super()._handle_coordinator_update()
+
+    @callback
+    def _schedule_expiry(self) -> None:
+        """Write the state again when the consider-home window ends.
+
+        The coordinator only notifies on a change, so the moment a departed
+        client turns away is timed here instead of waiting for new data.
+        """
+        if self._last_seen is None or self._expiry is not None:
+            return
+        remaining = self._last_seen + self._consider_home - time.monotonic()
+        if remaining > 0:
+            self._expiry = async_call_later(self.hass, remaining, self._async_expire)
+
+    @callback
+    def _async_expire(self, _now: datetime) -> None:
+        self._expiry = None
+        self.async_write_ha_state()
+
+    @callback
+    def _cancel_expiry(self) -> None:
+        if self._expiry is not None:
+            self._expiry()
+            self._expiry = None
 
     @property
     def mac_address(self) -> str:

@@ -67,7 +67,7 @@ class FakeTransport:
     ) -> None:
         self.calls = dict(calls or {})
         self.transaction = list(transaction or [])
-        self.log: list[tuple[str, Any, Any]] = []
+        self.log: list[tuple[str, Any]] = []
 
     async def async_call(
         self,
@@ -75,9 +75,8 @@ class FakeTransport:
         request: Mapping[str, Any] | None = None,
         *,
         authenticated: bool = True,
-        host: str | None = None,
     ) -> Mapping[str, Any]:
-        self.log.append((action.removeprefix(JNAP_BASE), request, host))
+        self.log.append((action.removeprefix(JNAP_BASE), request))
         value = self.calls[action.removeprefix(JNAP_BASE)]
         if isinstance(value, BaseException):
             raise value
@@ -472,43 +471,35 @@ async def test_reboot_child_uuid_sent() -> None:
     """Reboot2 carries the device UUID."""
     client, transport = fake({"core/Reboot2": {}})
     await client.async_reboot(_node(NodeRole.CHILD))
-    assert transport.log == [("core/Reboot2", {"deviceUUID": "node-2"}, None)]
+    assert transport.log == [("core/Reboot2", {"deviceUUID": "node-2"})]
 
 
-async def test_reboot_child_falls_back_to_node_ip(
-    session: aiohttp.ClientSession,
-    emulator: Emulator,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Unknown Reboot2 falls back to Reboot on the node's own address."""
-    # The emulator listens on loopback, which production code refuses.
-    monkeypatch.setattr(
-        "custom_components.ha_linksys_routers.infrastructure.linksys_client."
-        "validate_node_address",
-        lambda raw: raw,
-    )
-    emulator.unknown_actions.add(f"{JNAP_BASE}core/Reboot2")
-    await client_for(session, emulator).async_reboot(_node(NodeRole.CHILD))
-    assert emulator.reboots == [{"action": "core/Reboot"}]
-
-
-async def test_reboot_fallback_host_passed() -> None:
-    """The fallback call targets the node IP."""
-    client, transport = fake(
-        {"core/Reboot2": UnknownActionError("x"), "core/Reboot": {}}
-    )
-    await client.async_reboot(_node(NodeRole.CHILD, "192.0.2.2"))
-    assert transport.log[-1] == ("core/Reboot", None, "192.0.2.2")
-
-
-async def test_reboot_child_unknown_without_ip_raises(
+@pytest.mark.security
+async def test_reboot_child_without_reboot2_never_contacts_the_node(
     session: aiohttp.ClientSession, emulator: Emulator
 ) -> None:
-    """With no node IP the unknown-action error propagates."""
+    """Without Reboot2 the reboot is refused: no request goes to the node's IP.
+
+    The address comes from the hub's answer; credentials go only to the
+    configured host (input-validation rule), so there is no fallback.
+    """
     emulator.unknown_actions.add(f"{JNAP_BASE}core/Reboot2")
     with pytest.raises(UnknownActionError):
-        await client_for(session, emulator).async_reboot(_node(NodeRole.CHILD, None))
+        await client_for(session, emulator).async_reboot(
+            _node(NodeRole.CHILD, "192.0.2.2")
+        )
     assert emulator.reboots == []
+    assert [c for c, _ in emulator.calls if c.startswith("core/Reboot")] == [
+        "core/Reboot2"
+    ]
+
+
+async def test_reboot_child_unknown_sends_one_call_to_the_hub() -> None:
+    """An unknown Reboot2 is not followed by a core/Reboot anywhere."""
+    client, transport = fake({"core/Reboot2": UnknownActionError("x")})
+    with pytest.raises(UnknownActionError):
+        await client.async_reboot(_node(NodeRole.CHILD, "192.0.2.2"))
+    assert transport.log == [("core/Reboot2", {"deviceUUID": "node-2"})]
 
 
 async def test_reboot_dropped_connection_is_success(

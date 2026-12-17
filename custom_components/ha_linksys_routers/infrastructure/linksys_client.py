@@ -29,7 +29,6 @@ from ..domain.models import (
     SystemStats,
     WanStatus,
 )
-from ..domain.validation import validate_node_address
 from . import mapper
 from .transport import (
     JNAP_BASE,
@@ -322,20 +321,18 @@ class LinksysClient:
         )
 
     async def _reboot(self, node: Node) -> None:
+        """Send the reboot to the hub; a child is named by its device id.
+
+        Credentials only ever go to the configured hub: a firmware without
+        ``core/Reboot2`` raises UnknownActionError instead of contacting the
+        address the hub reports for the child.
+        """
         if node.role is NodeRole.PRIMARY:
             await self._transport.async_call(ACTION_REBOOT)
             return
-        try:
-            await self._transport.async_call(
-                ACTION_REBOOT_NODE, {"deviceUUID": node.device_id}
-            )
-        except UnknownActionError:
-            # The address is reported by the hub: send the password only to a
-            # private IP literal, never to a name or public address.
-            target = validate_node_address(node.ip_address)
-            if target is None:
-                raise
-            await self._transport.async_call(ACTION_REBOOT, host=target)
+        await self._transport.async_call(
+            ACTION_REBOOT_NODE, {"deviceUUID": node.device_id}
+        )
 
 
 def _raise_if_fatal(response: JnapResponse) -> None:
