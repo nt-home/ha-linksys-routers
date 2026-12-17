@@ -69,7 +69,7 @@ def quiet_loop(hass: HomeAssistant) -> None:
 
 
 async def _pin(emu: Emulator) -> str:
-    return await tls.async_fetch_fingerprint("127.0.0.1", emu.port)
+    return await tls.async_fetch_fingerprint("127.0.0.1", emu.port, tls.probe_context())
 
 
 async def _entry(
@@ -126,7 +126,9 @@ def test_fingerprint_of_is_sha256_hex() -> None:
 
 async def test_fetch_from_a_plain_http_port_fails_closed(emulator: Emulator) -> None:
     with pytest.raises(CannotConnectError):
-        await tls.async_fetch_fingerprint("127.0.0.1", emulator.port)
+        await tls.async_fetch_fingerprint(
+            "127.0.0.1", emulator.port, tls.probe_context()
+        )
 
 
 async def test_fetch_from_a_closed_port_fails() -> None:
@@ -134,7 +136,7 @@ async def test_fetch_from_a_closed_port_fails() -> None:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     with pytest.raises(CannotConnectError):
-        await tls.async_fetch_fingerprint("127.0.0.1", port)
+        await tls.async_fetch_fingerprint("127.0.0.1", port, tls.probe_context())
 
 
 @pytest.mark.parametrize(
@@ -152,7 +154,7 @@ async def test_fetch_maps_connection_errors(
         patch.object(tls.asyncio, "open_connection", AsyncMock(side_effect=raised)),
         pytest.raises(expected),
     ):
-        await tls.async_fetch_fingerprint("router.invalid", 443)
+        await tls.async_fetch_fingerprint("router.invalid", 443, tls.probe_context())
 
 
 async def test_fetch_without_a_peer_certificate_fails() -> None:
@@ -165,7 +167,7 @@ async def test_fetch_without_a_peer_certificate_fails() -> None:
         ),
         pytest.raises(CannotConnectError),
     ):
-        await tls.async_fetch_fingerprint("127.0.0.1", 443)
+        await tls.async_fetch_fingerprint("127.0.0.1", 443, tls.probe_context())
     writer.close.assert_called_once()
 
 
@@ -205,6 +207,9 @@ async def test_transport_refuses_any_other_certificate_without_leaking(
     text = f"{caught.value!s} {caught.value!r}"
     assert WRONG_PIN not in text
     assert "127.0.0.1" not in text
+    # Raised from None: no chained aiohttp error carries either fingerprint.
+    assert caught.value.__cause__ is None
+    assert caught.value.__suppress_context__ is True
     # The mismatch happens in the handshake: no request reached the router.
     assert tls_emulator.calls == []
 
@@ -537,3 +542,60 @@ def test_diagnostics_redact_the_address_port_and_pin() -> None:
     for key in (CONF_HOST, CONF_PORT, CONF_PASSWORD, CONF_PINNED_FINGERPRINT):
         assert key in TO_REDACT
     assert credentials.is_encrypted("enc:v1:x")
+
+
+# --- malformed stored pin ------------------------------------------------------
+
+
+@pytest.mark.security
+@pytest.mark.parametrize("pin", ["zz" * 32, "ab" * 31, "ab" * 33, 12345, ["ab" * 32]])
+async def test_malformed_stored_pin_fails_closed(hass: HomeAssistant, pin: Any) -> None:
+    """A damaged pin is a secret problem, never a raw error or no pin at all."""
+    data = await async_encrypt_connection(
+        hass, ConnectionSettings("router.example", 443, True, False, "pw")
+    )
+    with pytest.raises(SecretUnavailableError):
+        await async_decrypt_connection(hass, {**data, CONF_PINNED_FINGERPRINT: pin})
+
+
+@pytest.mark.security
+async def test_malformed_stored_pin_starts_reauthentication(
+    hass: HomeAssistant, tls_emulator: Emulator
+) -> None:
+    """Setup with a damaged pin follows the documented secret-unavailable flow."""
+    entry = await _entry(hass, tls_emulator, fingerprint=None)
+    hass.config_entries.async_update_entry(
+        entry, data={**entry.data, CONF_PINNED_FINGERPRINT: "not-hex"}
+    )
+    await _setup(hass, entry)
+    assert entry.state is ConfigEntryState.SETUP_ERROR
+    flows = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+    assert [f["context"]["source"] for f in flows] == ["reauth"]
+    assert tls_emulator.calls == []
+
+
+# --- probe context ---------------------------------------------------------------
+
+
+def test_probe_context_is_built_once() -> None:
+    """The unverified probe context is cached and needs TLS 1.2 at least."""
+    first = tls.probe_context()
+    assert first is tls.probe_context()
+    assert first.verify_mode is ssl.CERT_NONE
+    assert first.minimum_version is ssl.TLSVersion.TLSv1_2
+
+
+async def test_pin_builds_the_context_off_the_event_loop(
+    hass: HomeAssistant, tls_emulator: Emulator
+) -> None:
+    """The context is created in the executor, never on the event loop."""
+    from custom_components.ha_linksys_routers.application.onboarding import (  # noqa: PLC0415
+        async_pin_certificate,
+    )
+
+    with patch.object(
+        hass, "async_add_executor_job", wraps=hass.async_add_executor_job
+    ) as executor:
+        pin = await async_pin_certificate(hass, "127.0.0.1", tls_emulator.port)
+    executor.assert_called_once_with(tls.probe_context)
+    assert pin == await _pin(tls_emulator)

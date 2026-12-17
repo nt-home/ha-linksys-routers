@@ -264,7 +264,7 @@ class LinksysConfigFlow(ConfigFlow, domain=DOMAIN):
             if fingerprint is None and user_input.get(
                 CONF_PIN_CERTIFICATE, DEFAULT_PIN_CERTIFICATE
             ):
-                fingerprint = await async_pin_certificate(host, port)
+                fingerprint = await async_pin_certificate(self.hass, host, port)
         client = create_client(
             self.hass,
             host,
@@ -622,13 +622,38 @@ class LinksysOptionsFlow(OptionsFlowWithReload):
         if children:
             slots = {n.serial: i for i, n in enumerate(nodes, 1)}
             options[OPT_INCLUDED_CHILDREN] = [
-                n.serial
-                for n in children
-                if not mesh.get(_remove_key(slots[n.serial]), False)
+                *self._unlisted_included(nodes),
+                *(
+                    n.serial
+                    for n in children
+                    if not mesh.get(_remove_key(slots[n.serial]), False)
+                ),
             ]
         elif OPT_INCLUDED_CHILDREN in prior:
             options[OPT_INCLUDED_CHILDREN] = prior[OPT_INCLUDED_CHILDREN]
         return options
+
+    def _unlisted_included(self, nodes: tuple[Node, ...]) -> list[str]:
+        """Return included nodes the form did not show (a child rebooting now).
+
+        Like the areas, their choice is kept: a node that is away while the
+        options are saved must not be dropped for good. Without a saved list
+        every known node was included.
+        """
+        shown = {n.serial for n in nodes}
+        prior = self.config_entry.options.get(OPT_INCLUDED_CHILDREN)
+        if prior is None:
+            registry = dr.async_get(self.hass)
+            devices = dr.async_entries_for_config_entry(
+                registry, self.config_entry.entry_id
+            )
+            prior = [
+                serial
+                for device in devices
+                for domain, serial in device.identifiers
+                if domain == DOMAIN
+            ]
+        return [serial for serial in prior if serial not in shown]
 
     def _merge_areas(
         self, mesh: dict[str, Any], nodes: tuple[Node, ...]

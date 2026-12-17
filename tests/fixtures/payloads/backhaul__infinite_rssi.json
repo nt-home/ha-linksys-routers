@@ -1,0 +1,14 @@
+{
+  "mapper": "map_backhaul",
+  "output": {
+    "backhaulDevices": [
+      {
+        "deviceUUID": "node-2",
+        "speedMbps": Infinity,
+        "wirelessConnectionInfo": {
+          "stationRSSI": "inf"
+        }
+      }
+    ]
+  }
+}

@@ -30,6 +30,7 @@ from ..const import (
 )
 from ..domain.errors import SecretUnavailableError
 from ..domain.models import ConnectionSettings
+from ..domain.validation import is_fingerprint
 from ..infrastructure.cipher import PasswordCipher, generate_key, is_encrypted
 
 if TYPE_CHECKING:
@@ -165,14 +166,17 @@ async def async_decrypt_connection(
         port = int(plain[CONF_PORT])
     except ValueError as exc:
         raise SecretUnavailableError from exc
-    pinned = data.get(CONF_PINNED_FINGERPRINT)
+    pinned = data.get(CONF_PINNED_FINGERPRINT) or None
+    if pinned is not None and not is_fingerprint(pinned):
+        # A damaged pin fails closed: never connect without the pin it held.
+        raise SecretUnavailableError
     return ConnectionSettings(
         host=plain[CONF_HOST],
         port=port,
         use_ssl=bool(data.get(CONF_USE_SSL, True)),
         verify_ssl=bool(data.get(CONF_VERIFY_SSL, DEFAULT_VERIFY_SSL)),
         password=plain[CONF_PASSWORD],
-        fingerprint=pinned if isinstance(pinned, str) and pinned else None,
+        fingerprint=pinned,
     )
 
 

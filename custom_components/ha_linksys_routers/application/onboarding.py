@@ -8,9 +8,11 @@ from typing import TYPE_CHECKING
 
 from ..const import PROBE_TIMEOUT_SECONDS
 from ..domain.errors import ConnectionTimeoutError
-from ..infrastructure.tls import async_fetch_fingerprint
+from ..infrastructure.tls import async_fetch_fingerprint, probe_context
 
 if TYPE_CHECKING:
+    from homeassistant.core import HomeAssistant
+
     from ..domain.models import HubIdentity, Node
     from ..domain.ports import HubPort
 
@@ -44,13 +46,16 @@ async def async_probe_hub(client: HubPort) -> OnboardingResult:
     return OnboardingResult(identity=identity, nodes=fast.nodes)
 
 
-async def async_pin_certificate(host: str, port: int) -> str:
+async def async_pin_certificate(hass: HomeAssistant, host: str, port: int) -> str:
     """Return the fingerprint of the certificate ``host`` presents now.
 
     This is the trust-on-first-use step: the caller stores the value, and every
     later request, starting with the authenticated probe, must see it.
 
+    The TLS context is built in the executor, never on the event loop.
+
     Raises:
         LinksysError: The host cannot be reached or does not speak TLS.
     """
-    return await async_fetch_fingerprint(host, port)
+    context = await hass.async_add_executor_job(probe_context)
+    return await async_fetch_fingerprint(host, port, context)

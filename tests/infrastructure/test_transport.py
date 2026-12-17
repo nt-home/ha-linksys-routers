@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import errno
 import json
+import socket
+import ssl
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -253,7 +256,6 @@ async def test_wrapped_body_rejected(
         ACTION_TRANSACTION,
         {"actions": [{"action": WAN, "request": {}}]},
         authenticated=True,
-        host=None,
         read_only=True,
     )
     assert data == {"result": "_ErrorInvalidInput"}
@@ -408,6 +410,86 @@ async def test_unsupported_error_names_the_http_status(
         await make(session, emulator).async_call(WAN)
 
 
+@pytest.mark.security
+async def test_unexpected_answer_names_no_address_or_server(
+    session: aiohttp.ClientSession, emulator: Emulator
+) -> None:
+    """Status and type only: no peer address and no Server header text."""
+    emulator.status_override = 502
+    emulator.fail_next = []
+    with pytest.raises(CannotConnectError) as info:
+        await make(session, emulator).async_call(WAN)
+    text = str(info.value)
+    assert text.startswith("HTTP 502 (")
+    assert "127.0.0.1" not in text
+    assert "Server" not in text
+    assert "aiohttp" not in text
+
+
+@pytest.mark.security
+async def test_hostile_content_type_is_not_echoed(
+    session: aiohttp.ClientSession,
+) -> None:
+    """A device-chosen Content-Type that is not a plain media type is dropped."""
+
+    async def handler(request: web.Request) -> web.Response:
+        return web.Response(
+            status=404, body=b"x", headers={"Content-Type": "text/a b;c=192.0.2.10"}
+        )
+
+    async with serve(handler) as server:
+        client = JnapTransport(
+            session, "127.0.0.1", server.port, use_ssl=False, password="x"
+        )
+        with pytest.raises(UnsupportedDeviceError) as info:
+            await client.async_call(WAN)
+    assert str(info.value) == "HTTP 404 (unknown)"
+
+
+@pytest.mark.security
+async def test_redirect_to_another_scheme_names_no_target(
+    session: aiohttp.ClientSession,
+) -> None:
+    """A redirect to an unusual scheme is reported without the scheme."""
+
+    async def handler(request: web.Request) -> web.Response:
+        return web.Response(status=302, headers={"Location": "ftp://192.0.2.10/x"})
+
+    async with serve(handler) as server:
+        client = JnapTransport(
+            session, "127.0.0.1", server.port, use_ssl=False, password="x"
+        )
+        with pytest.raises(UnsupportedDeviceError) as info:
+            await client.async_call(WAN)
+    assert str(info.value).endswith("redirects to another scheme")
+    assert "192.0.2.10" not in str(info.value)
+
+
+@pytest.mark.security
+@pytest.mark.parametrize(
+    "result",
+    [
+        "Error at 192.0.2.10",
+        "x" * 65,
+        "",
+        "Error\nInjected",
+        "Fehler-ö",
+    ],
+)
+async def test_result_code_outside_the_allow_list_is_unsupported(
+    session: aiohttp.ClientSession, emulator: Emulator, result: str
+) -> None:
+    """Device text that is not a JNAP code never becomes an error message."""
+    raw(emulator, {"result": result})
+    with pytest.raises(UnsupportedDeviceError) as info:
+        await make(session, emulator).async_call(WAN)
+    assert not isinstance(info.value, JnapResultError)
+    assert result not in str(info.value) or not result
+    raw(emulator, {"result": "Error", "responses": [{"result": result}]})
+    with pytest.raises(UnsupportedDeviceError):
+        await make(session, emulator).async_transaction([JnapAction(WAN)])
+
+
 @pytest.mark.parametrize("status", [502, 503, 504])
 async def test_gateway_status_is_a_connection_error(
     session: aiohttp.ClientSession, emulator: Emulator, status: int
@@ -519,25 +601,53 @@ async def test_dropped_connection_reason(
         await make(session, emulator).async_call(GET_INFO, authenticated=False)
 
 
+@pytest.mark.security
 async def test_refused_connection_reason(session: aiohttp.ClientSession) -> None:
-    """A refused connection names the operating-system error."""
+    """A refused connection names the errno, never the address or port.
+
+    The operating-system text reads "Connect call failed ('127.0.0.1', port)".
+    """
     async with serve(_ok_handler) as server:
         port = server.port
     client = JnapTransport(session, "127.0.0.1", port, use_ssl=False, password="x")
     with pytest.raises(CannotConnectError) as info:
         await client.async_call(WAN)
-    assert str(info.value)
+    assert str(info.value) == "ECONNREFUSED"
+    assert "127.0.0.1" not in str(info.value)
+    assert str(port) not in str(info.value)
 
 
+@pytest.mark.security
 async def test_tls_failure_reason(session: aiohttp.ClientSession) -> None:
-    """A failed TLS handshake is reported as a TLS error."""
-    error = aiohttp.ClientConnectorSSLError(MagicMock(), OSError(0, "handshake"))
+    """A failed TLS handshake names the error class, not its text."""
+    error = aiohttp.ClientConnectorSSLError(
+        MagicMock(), ssl.SSLError(1, "handshake with 192.0.2.10")
+    )
     client = JnapTransport(session, "router.invalid", 443, use_ssl=True, password="x")
     with (
         patch.object(session, "post", side_effect=error),
-        pytest.raises(CannotConnectError, match="TLS error: handshake"),
+        pytest.raises(CannotConnectError, match=r"^TLS error: SSLError$"),
     ):
         await client.async_call(WAN)
+
+
+@pytest.mark.security
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [
+        (OSError(errno.EHOSTUNREACH, "No route to 192.0.2.10:443"), "EHOSTUNREACH"),
+        (OSError(0, "('192.0.2.10', 443)"), "OSError"),
+        (OSError("('192.0.2.10', 443)"), "OSError"),
+        (socket.gaierror(-2, "router.example.invalid"), "name resolution failed"),
+        (ssl.SSLError(1, "192.0.2.10"), "SSLError"),
+        (ValueError("192.0.2.10"), "ValueError"),
+    ],
+)
+def test_os_error_name_never_carries_os_text(
+    error: BaseException, expected: str
+) -> None:
+    """Only the symbolic errno or the class name is used."""
+    assert tr.os_error_name(error) == expected
 
 
 async def test_reason_without_an_os_message(session: aiohttp.ClientSession) -> None:
@@ -642,10 +752,11 @@ async def test_no_redirects_followed(session: aiohttp.ClientSession) -> None:
         await server.close()
 
 
+@pytest.mark.security
 async def test_absolute_redirect_names_its_target(
     session: aiohttp.ClientSession,
 ) -> None:
-    """An https redirect from a proxy names the scheme and host, not the path."""
+    """An https redirect from a proxy names its scheme only, not host or path."""
 
     async def redirect(request: web.Request) -> web.Response:
         raise web.HTTPMovedPermanently("https://router.example/secret/path?x=1")
@@ -659,22 +770,12 @@ async def test_absolute_redirect_names_its_target(
             session, "127.0.0.1", server.port, use_ssl=False, password="x"
         )
         with pytest.raises(
-            UnsupportedDeviceError, match=r"redirects to https://router\.example$"
-        ):
+            UnsupportedDeviceError, match=r"redirects to an https address$"
+        ) as info:
             await client.async_call(WAN)
+        assert "router.example" not in str(info.value)
     finally:
         await server.close()
-
-
-async def test_host_override(
-    session: aiohttp.ClientSession, emulator: Emulator
-) -> None:
-    """host= redirects a single call to another address."""
-    client = JnapTransport(
-        session, "192.0.2.77", emulator.port, use_ssl=False, password=PASSWORD
-    )
-    out = await client.async_call(GET_INFO, authenticated=False, host="127.0.0.1")
-    assert out["serialNumber"]
 
 
 # misc -----------------------------------------------------------------------
@@ -691,20 +792,18 @@ def test_repr_hides_password(session: aiohttp.ClientSession) -> None:
 
 
 @pytest.mark.parametrize(
-    ("host", "ssl", "override", "expected"),
+    ("host", "use_ssl", "expected"),
     [
-        ("192.0.2.1", False, None, "http://192.0.2.1:80/JNAP/"),
-        ("192.0.2.1", True, None, "https://192.0.2.1:80/JNAP/"),
-        ("2001:db8::1", False, None, "http://[2001:db8::1]:80/JNAP/"),
-        ("router.example", False, None, "http://router.example:80/JNAP/"),
-        ("192.0.2.1", False, "2001:db8::2", "http://[2001:db8::2]:80/JNAP/"),
-        ("192.0.2.1", False, "192.0.2.9", "http://192.0.2.9:80/JNAP/"),
+        ("192.0.2.1", False, "http://192.0.2.1:80/JNAP/"),
+        ("192.0.2.1", True, "https://192.0.2.1:80/JNAP/"),
+        ("2001:db8::1", False, "http://[2001:db8::1]:80/JNAP/"),
+        ("router.example", False, "http://router.example:80/JNAP/"),
     ],
 )
-def test_url(host: str, ssl: bool, override: str | None, expected: str) -> None:
-    """_url builds scheme/bracketing correctly."""
-    client = JnapTransport(MagicMock(), host, 80, use_ssl=ssl, password=None)
-    assert client._url(override) == expected
+def test_url(host: str, use_ssl: bool, expected: str) -> None:
+    """_url builds scheme/bracketing for the configured host only."""
+    client = JnapTransport(MagicMock(), host, 80, use_ssl=use_ssl, password=None)
+    assert client._url() == expected
 
 
 # helpers --------------------------------------------------------------------

@@ -1,0 +1,8 @@
+{
+  "mapper": "map_stats",
+  "output": {
+    "CPULoad": "Infinity",
+    "MemoryLoad": "-Infinity",
+    "uptimeSeconds": "inf"
+  }
+}

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
@@ -29,6 +30,8 @@ if TYPE_CHECKING:
 
 _MAX_ITEMS = 1000
 _MAX_PORTS = 32
+# An uptime beyond this is not a real boot time (and would overflow a date).
+_MAX_UPTIME_SECONDS = 100 * 365 * 24 * 3600
 
 
 def _str(value: object) -> str | None:
@@ -44,16 +47,14 @@ def _dicts(value: object) -> list[Mapping[str, Any]]:
 
 
 def _num(value: object) -> float | None:
-    if isinstance(value, bool):
+    """Return a finite number, or None for anything else (NaN, infinity, huge)."""
+    if isinstance(value, bool) or not isinstance(value, int | float | str):
         return None
-    if isinstance(value, int | float):
-        return float(value)
-    if isinstance(value, str):
-        try:
-            return float(value)
-        except ValueError:
-            return None
-    return None
+    try:
+        number = float(value)
+    except ValueError, OverflowError:
+        return None
+    return number if math.isfinite(number) else None
 
 
 def map_identity(output: Mapping[str, Any]) -> HubIdentity | None:
@@ -360,7 +361,7 @@ def map_stats(output: Mapping[str, Any], now: datetime | None = None) -> SystemS
     """Map diagnostics/GetSystemStats; ``now`` anchors ``uptimeSeconds``."""
     uptime = _num(output.get("uptimeSeconds"))
     online_since = None
-    if uptime is not None and uptime >= 0:
+    if uptime is not None and 0 <= uptime <= _MAX_UPTIME_SECONDS:
         online_since = (now or datetime.now(UTC)) - timedelta(seconds=uptime)
     return SystemStats(
         cpu_load=_num(output.get("CPULoad")),

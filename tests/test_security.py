@@ -31,6 +31,7 @@ from custom_components.ha_linksys_routers.domain.errors import (
     CannotConnectError,
     SecretUnavailableError,
 )
+from custom_components.ha_linksys_routers.infrastructure import mapper
 from custom_components.ha_linksys_routers.infrastructure.cipher import (
     PREFIX,
     PasswordCipher,
@@ -336,3 +337,23 @@ async def test_reconfigure_with_lost_key_asks_for_password(
         },
     )
     assert result["errors"] == {"base": "secret_unavailable"}
+
+
+PAYLOADS = sorted((Path(__file__).parent / "fixtures" / "payloads").glob("*.json"))
+
+
+def test_payload_corpus_is_present() -> None:
+    """The hostile payload corpus is never silently empty."""
+    assert PAYLOADS
+
+
+@pytest.mark.parametrize("path", PAYLOADS, ids=lambda path: path.stem)
+def test_hostile_payload_never_breaks_a_mapper(path: Path) -> None:
+    """A replayed hostile router answer maps without raising.
+
+    The files hold NaN, infinity and numbers too large for a float, parsed by
+    the same ``json.loads`` the transport uses for router answers.
+    """
+    case = json.loads(path.read_text(encoding="utf-8"))
+    map_output = getattr(mapper, case["mapper"])
+    map_output(case["output"], *case.get("extra_args", []))

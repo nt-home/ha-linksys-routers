@@ -511,7 +511,8 @@ class EventDetector:
             self._transition(tracker, client.node_device_id, mac, client.name, events)
         for mac in sorted(set(self._attached) - set(now)):
             tracker = self._attached[mac]
-            name = next((c.name for c in snapshot.clients if c.mac == mac), mac)
+            known = snapshot.client_by_mac.get(mac)
+            name = known.name if known is not None else mac
             self._transition(tracker, None, mac, name, events)
             if tracker.idle_absent:
                 del self._attached[mac]
