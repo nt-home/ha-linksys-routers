@@ -859,6 +859,7 @@ async def test_speed_check_button_events_and_sensors(
     emulator.finish_speed()
     await _refresh(hass, coordinator)
     assert [e.data["type"] for e in events] == [
+        "speed_test_requested",
         "speed_test_started",
         "speed_test_completed",
     ]
@@ -933,6 +934,7 @@ async def test_channel_scan_button_and_events(
     emulator.finish_scan()
     await _refresh(hass, coordinator)
     assert [e.data["type"] for e in events] == [
+        "channel_scan_requested",
         "channel_scan_started",
         "channel_scan_completed",
     ]

@@ -4,6 +4,33 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [4.1.0] - 2026-12-22
+
+### Added
+
+- Events `channel_scan_requested` and `speed_test_requested`, fired with the user who asked, so a scan or speed check started from Home Assistant is attributed in Activity like every other requested action
+- The `node_removed` event and its Activity entry name the node instead of showing only its serial number
+- Requirements REQ-CTL-09 to REQ-CTL-12 and Decision D-15 in the product requirements document
+- `tests/test_event_delivery.py`, which runs real automations against the event entity, and a check that every event type has an Activity sentence and a label
+
+### Changed
+
+- After a restart is requested from Home Assistant, the status refresh runs every 5 seconds for 5 minutes without back-off, so a short restart is recorded and a returning router is noticed at once
+- The README automations use the `event.received` trigger; the minimum Home Assistant version stays 2026.11
+- Changed the version to 4.1.0 in `manifest.json` and `pyproject.toml`
+
+### Fixed
+
+- Automations with the `event.received` trigger never ran for an event found by the first refresh after an outage, such as `node_rebooted`, because the event was written while the entity was still unavailable
+- Entities showed their previous state at the moment an event fired
+- `mode_changed` did not reach the **Network events** entity, because the reload removed the entity first
+- A speed check that ended without any result fired no event; it now fires `speed_test_failed`
+- One refused firmware read showed every node as up to date, could end a firmware wait early and announced the same update again
+- One failed WAN read made the integration forget the connected clients, so clients that joined or left around it were not reported
+- A tracked client that had been home for longer than the consider-home time could be marked away at once instead of after that time
+- README automation examples used entity ids that do not exist and a trigger that repeats the last event after every outage
+- The CI test run failed because `habluetooth` was not pinned and version 10 no longer fits the Home Assistant test plugin; `requirements_test.txt` pins 7.2.1, the version Home Assistant 2026.12.0 uses
+
 ## [4.0.0] - 2026-12-17
 
 ### Changed
@@ -467,7 +494,8 @@ First stable release.
 - `reboot_node` and `refresh_now` actions, redacted diagnostics, repair issue for locked admin accounts.
 - Emulated JNAP router test harness (router mode, bridge mode, self-signed HTTPS, failure modes).
 
-[Unreleased]: https://github.com/nt-home/ha-linksys-routers/compare/v4.0.0...HEAD
+[Unreleased]: https://github.com/nt-home/ha-linksys-routers/compare/v4.1.0...HEAD
+[4.1.0]: https://github.com/nt-home/ha-linksys-routers/compare/v4.0.0...v4.1.0
 [4.0.0]: https://github.com/nt-home/ha-linksys-routers/compare/v3.2.0...v4.0.0
 [3.2.0]: https://github.com/nt-home/ha-linksys-routers/compare/v3.1.3...v3.2.0
 [3.1.3]: https://github.com/nt-home/ha-linksys-routers/compare/v3.1.2...v3.1.3

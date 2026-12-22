@@ -219,8 +219,8 @@ class LinksysClient:
         guest_resp = next(extra) if guest_action else None
         upnp_resp = next(extra) if upnp_action else None
         dfs_resp = next(extra) if dfs_action else None
-        firmware: Mapping[str, FirmwareStatus] = (
-            mapper.map_firmware(firmware_resp.output) if firmware_resp.ok else {}
+        firmware: Mapping[str, FirmwareStatus] | None = (
+            mapper.map_firmware(firmware_resp.output) if firmware_resp.ok else None
         )
         stats = (
             mapper.map_stats(stats_resp.output, datetime.now(UTC))

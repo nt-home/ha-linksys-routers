@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import itertools
+import json
 from datetime import timedelta
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from unittest.mock import patch
 
@@ -16,6 +18,8 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 from pytest_homeassistant.components.recorder.common import async_wait_recording_done
 
+import custom_components.ha_linksys_routers as integration
+from custom_components.ha_linksys_routers.application.events import EventType
 from custom_components.ha_linksys_routers.const import DOMAIN, EVENT_BUS_NAME
 from custom_components.ha_linksys_routers.coordinator import LinksysCoordinator
 from custom_components.ha_linksys_routers.logbook import MAX_TEXT, describe
@@ -345,6 +349,19 @@ def test_describe_messages(data: dict[str, Any], expected: str) -> None:
     """Every event type reads as a short sentence and never fails."""
     row = describe(data)
     assert f"{row['name']} {row['message']}".strip() == expected
+
+
+@pytest.mark.parametrize("kind", list(EventType))
+def test_every_event_type_has_a_sentence_and_a_label(kind: EventType) -> None:
+    """No event may reach the Activity card or the editor as a raw identifier."""
+    assert describe({"type": kind.value})["message"] != kind.value
+    strings = json.loads(
+        (Path(integration.__file__).parent / "strings.json").read_text()
+    )
+    labels: dict[str, str] = {}
+    for entity in strings["entity"]["event"].values():
+        labels |= entity["state_attributes"]["event_type"]["state"]
+    assert labels[kind.value]
 
 
 def test_describe_cleans_hostile_router_text() -> None:

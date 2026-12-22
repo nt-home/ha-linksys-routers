@@ -50,6 +50,7 @@ class LinksysTracker(CoordinatorEntity[LinksysCoordinator], ScannerEntity):
         self._mac = client.mac
         self._consider_home = consider_home
         self._last_seen: float | None = time.monotonic() if client.connected else None
+        self._was_connected = client.connected
         self._expiry: CALLBACK_TYPE | None = None
         self._attr_unique_id = client.mac
         self._attr_entity_registry_enabled_default = enabled_default
@@ -69,8 +70,13 @@ class LinksysTracker(CoordinatorEntity[LinksysCoordinator], ScannerEntity):
     @callback
     def _handle_coordinator_update(self) -> None:
         client = self._client()
-        if client is not None and client.connected:
+        connected = client is not None and client.connected
+        if connected or self._was_connected:
+            # This runs only when the data changed, so the client was home until
+            # now, however long ago the previous call was.
             self._last_seen = time.monotonic()
+        self._was_connected = connected
+        if connected:
             self._cancel_expiry()
         else:
             self._schedule_expiry()

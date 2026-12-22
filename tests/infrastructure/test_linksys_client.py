@@ -427,7 +427,7 @@ async def test_slow_tolerates_unknown_actions(
         f"{JNAP_BASE}diagnostics/GetSystemStats",
     }
     snap = await client_for(session, emulator).async_fetch_slow(IDENTITY)
-    assert snap.firmware == {}
+    assert snap.firmware is None
     assert snap.stats.cpu_load is None and snap.stats.memory_load is None
 
 
@@ -435,7 +435,7 @@ async def test_slow_tolerates_generic_failure() -> None:
     """A generic failure is tolerated."""
     client, _ = fake(transaction=[err("_ErrorBoom"), ok({"CPULoad": 1})])
     snap = await client.async_fetch_slow(IDENTITY)
-    assert snap.firmware == {} and snap.stats.cpu_load == 1.0
+    assert snap.firmware is None and snap.stats.cpu_load == 1.0
 
 
 # reboot ---------------------------------------------------------------------

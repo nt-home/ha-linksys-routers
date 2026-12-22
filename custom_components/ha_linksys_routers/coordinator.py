@@ -51,6 +51,7 @@ from .const import (
     OPT_SLOW_INTERVAL,
     REBOOT_COOLDOWN_SECONDS,
     REBOOT_OFFLINE_GRACE_SECONDS,
+    REBOOT_WAIT_DEFAULT_SECONDS,
     SETTING_DFS,
     SETTING_UPNP,
 )
@@ -258,7 +259,7 @@ class LinksysCoordinator(DataUpdateCoordinator[HubSnapshot]):
             wan=fast.wan,
             nodes=self._filter_nodes(fast.nodes),
             clients=clients,
-            firmware=slow.firmware,
+            firmware=slow.firmware or {},
             stats=slow.stats,
             channel_scan_running=fast.channel_scan_running,
             speed_test=fast.speed_test,
@@ -301,6 +302,10 @@ class LinksysCoordinator(DataUpdateCoordinator[HubSnapshot]):
                     fresh = replace(
                         fresh, stats=replace(fresh.stats, online_since=kept)
                     )
+                if fresh.firmware is None:
+                    # A refused read says nothing about the firmware: an empty
+                    # status would read as "up to date" and "install finished".
+                    fresh = replace(fresh, firmware=self._slow.firmware)
             self._slow = fresh
             self._slow_at = now
         return self._slow
@@ -365,26 +370,41 @@ class LinksysCoordinator(DataUpdateCoordinator[HubSnapshot]):
         """Return True while an action or a reboot wait wants quick refreshes."""
         return bool(self._waiting) or time.monotonic() < self._active_until
 
+    @callback
+    def _poll_quickly(self) -> None:
+        """Switch to the quick interval now, not after the refresh already timed."""
+        self.update_interval = timedelta(seconds=min(self._fast, ACTIVE_POLL_SECONDS))
+        self._schedule_refresh()
+
     def _publish(self, snapshot: HubSnapshot, excluded: set[str]) -> None:
         events, removed = self._detector.update(snapshot)
         # Nodes the user switched off in the options leave Home Assistant too.
         self._sync_devices(snapshot, [*removed, *sorted(excluded)])
         # Fired once the refresh finished, when entities are available again.
         self._pending_events.extend(events)
-        for event in events:
-            if event.type is EventType.MODE_CHANGED and not self._mode_reload:
-                self._mode_reload = True
-                self.hass.config_entries.async_schedule_reload(
-                    self.config_entry.entry_id
-                )
 
     @callback
     def _async_refresh_finished(self) -> None:
-        """Fire the events of the refresh, now that its success is recorded."""
+        """Fire the events of the refresh, now that its success is recorded.
+
+        Home Assistant calls this before it updates the entities. They are
+        updated here first, so an automation started by an event reads current
+        states, and the event entity is available again after an outage: the
+        ``event.received`` trigger ignores a change from unavailable.
+        """
         super()._async_refresh_finished()
         pending, self._pending_events = self._pending_events, []
+        if not pending:
+            return
+        self.async_update_listeners()
         for event in pending:
             self._fire(event)
+        # Last: the reload unsubscribes the event entity as soon as it starts.
+        if not self._mode_reload and any(
+            event.type is EventType.MODE_CHANGED for event in pending
+        ):
+            self._mode_reload = True
+            self.hass.config_entries.async_schedule_reload(self.config_entry.entry_id)
 
     def _sync_devices(self, snapshot: HubSnapshot, removed: list[str]) -> None:
         key: _DeviceKey = (
@@ -522,6 +542,13 @@ class LinksysCoordinator(DataUpdateCoordinator[HubSnapshot]):
         )
         if wait_timeout is not None:
             await self._async_wait_online(node.serial, wait_timeout)
+            return
+        # Follow the restart closely, or a short one falls between two refreshes
+        # and a hub that is back waits for the end of the back-off.
+        self._active_until = max(
+            self._active_until, time.monotonic() + REBOOT_WAIT_DEFAULT_SECONDS
+        )
+        self._poll_quickly()
 
     def node_reachable(self, serial: str) -> bool:
         """Return True when the node answers: the hub is reachable and lists it online.
@@ -551,7 +578,7 @@ class LinksysCoordinator(DataUpdateCoordinator[HubSnapshot]):
 
         # Poll quickly for the whole wait, and do not back off while it is away.
         self._waiting += 1
-        self.update_interval = timedelta(seconds=min(self._fast, ACTIVE_POLL_SECONDS))
+        self._poll_quickly()
         unsubscribe = self.async_add_listener(_check)
         cancel_grace = async_call_later(
             self.hass, REBOOT_OFFLINE_GRACE_SECONDS, _grace_over
@@ -602,6 +629,7 @@ class LinksysCoordinator(DataUpdateCoordinator[HubSnapshot]):
             "channel_scan",
             self.client.async_start_channel_scan,
             context,
+            requested=LinksysEvent(EventType.CHANNEL_SCAN_REQUESTED),
             tolerate_silence=True,
         )
 
@@ -620,6 +648,7 @@ class LinksysCoordinator(DataUpdateCoordinator[HubSnapshot]):
             "speed_test",
             self.client.async_start_speed_test,
             context,
+            requested=LinksysEvent(EventType.SPEED_TEST_REQUESTED),
             tolerate_silence=True,
         )
 
@@ -794,7 +823,9 @@ class LinksysCoordinator(DataUpdateCoordinator[HubSnapshot]):
             # Before the refresh below, so the request reads before its effect.
             self._fire(requested, context)
         # The hub may take a moment to report the run: keep polling briefly.
-        self._active_until = time.monotonic() + ACTIVE_GRACE_SECONDS
+        self._active_until = max(
+            self._active_until, time.monotonic() + ACTIVE_GRACE_SECONDS
+        )
         if tolerate_silence:
             self._tolerate_until = time.monotonic() + ACTIVE_TOLERANCE_SECONDS
         self.update_interval = timedelta(seconds=min(self._fast, ACTIVE_POLL_SECONDS))

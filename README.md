@@ -1,6 +1,6 @@
 # HA Linksys Routers
 
-![Language](https://img.shields.io/badge/language-Python-blue) ![Version](https://img.shields.io/badge/version-4.0.0-informational) ![License](https://img.shields.io/badge/license-MIT-green) ![Build](https://img.shields.io/github/actions/workflow/status/nt-home/ha-linksys-routers/ci.yml)
+![Language](https://img.shields.io/badge/language-Python-blue) ![Version](https://img.shields.io/badge/version-4.1.0-informational) ![License](https://img.shields.io/badge/license-MIT-green) ![Build](https://img.shields.io/github/actions/workflow/status/nt-home/ha-linksys-routers/ci.yml)
 
 Local control of Linksys routers over the JNAP HTTP API: the Velop MX-series mesh (built for the MX2000 / Atlas 6, compatible with other MX models) and, from 3.0.0, the MAX-STREAM MR-series (verified on the MR7350 AX1800). No cloud. Not affiliated with Linksys.
 
@@ -38,12 +38,12 @@ Local control of Linksys routers over the JNAP HTTP API: the Velop MX-series mes
 - Each node shows **IPv4** and **IPv6** address sensors (the IPv6 one only when the router reports an address) and a **Mesh parent node** sensor. The router leaves the parent empty for mesh nodes, so the parent is worked out from the backhaul uplink address, falling back to the primary node.
 - Hub **Online since** diagnostic sensor: a timestamp of when the primary node last started, worked out from the router's uptime (`uptimeSeconds` from `diagnostics/GetSystemStats`). Home Assistant shows it as a relative time ("2 days ago") that moves on its own through seconds, minutes, hours, days, weeks, months and years. The router reports uptime only for the primary node, so child nodes have no such sensor. The value is read on the slow refresh, and shifts under 2 minutes are ignored so it stays steady.
 - **Node rebooted** and **WAN IP changed** events for automations, in addition to the node online/offline events.
-- **Activity** card on every device page: each mesh event is also written to the Home Assistant logbook as a short sentence on the device it concerns (for example "Went offline" on the Office node, "Internet connection lost" on the hub; every message starts with a capital letter). Node events appear on the node, router-wide events on the hub. A restart requested from a button or the `reboot_node` action is recorded with the user who asked.
+- **Activity** card on every device page: each mesh event is also written to the Home Assistant logbook as a short sentence on the device it concerns (for example "Went offline" on the Office node, "Internet connection lost" on the hub; every message starts with a capital letter). Node events appear on the node, router-wide events on the hub. Every restart, firmware check or install, channel scan, speed check and setting change requested from Home Assistant is recorded with the user who asked.
 - **Automatic firmware updates**: turn on **Allow firmware installs** in the **Firmware** card of the options, then use the `update_firmware` action or the **Install** button of a firmware entity. The router updates every node at once. Events `firmware_update_available`, `firmware_update_requested`, `firmware_update_started` and `node_firmware_updated` (done, node online and ready) drive automations on every supported router.
 - **Node connection changed**, **Node firmware updated** and **Node restart requested** events, so a child node that moves to another parent or link type, installs new firmware or is restarted leaves a trace.
 - **Check for firmware update** and **Install firmware update** buttons (hub), and the `check_firmware` action: the check asks the router to look for a release without installing anything (`UpdateFirmwareNow` with `onlyCheck`), then **Firmware last checked** (diagnostic timestamp per node) and the **Firmware** entity show the result, and a `firmware_check_completed` event reports it. The install button follows the same **Allow firmware installs** opt-in as the update entity and the `update_firmware` action.
 - **UPnP** and **DFS channels** switches (hub, configuration category) on routers that advertise `routerupnp/RouterUPnP` or `wirelessap/DynamicFrequencySelection` and answer the read; nothing is created otherwise. UPnP is written together with the router's other two UPnP flags, read again just before, and refused when one is missing. A **DFS status** diagnostic sensor shows `enabled`, `disabled` or `unsupported` (the radio has no DFS). The actions come from the open-source Linksys app and are untested on live hardware, so a router that rejects one gets a clear error and nothing else changes.
-- A node that restarts and leaves the router's device list counts as offline, and as online when it returns. It is removed from Home Assistant only after 15 minutes and 3 refreshes of absence, so its device and **Activity** entries survive a restart. After the hub itself was unreachable, the first refresh also reads the slow data, so a hub restart is logged when the hub returns.
+- A node that restarts and leaves the router's device list counts as offline, and as online when it returns. It is removed from Home Assistant only after 15 minutes and 3 refreshes of absence, so its device and **Activity** entries survive a restart. After the hub itself was unreachable, the first refresh also reads the slow data, so a hub restart is logged when the hub returns. After a restart is requested from Home Assistant, the status refresh runs every 5 s for 5 minutes, so a short restart is seen as well.
 - Status values (for example **Connected**, **Wired**, **Wireless**) are shown in sentence case in every entity.
 - **Internet status** is an enum sensor with the states `connected`, `connecting`, `disconnected` and `other` (any value the router reports that is not one of the first three). Because the states are declared, the automation editor lists them in **State changed** triggers and conditions; a plain text sensor only offers **Unavailable** and **Unknown**. The raw state is lowercase (`connected`); Home Assistant shows it as **Connected**. Automations written against the old text value `Connected` must use `connected`.
 - **Availability** sensor on every node (hub and children), listed first among the sensors: `online` when the node is switched on and reachable, `offline` when it is off or unplugged, whether or not it has internet. It updates on every refresh like **Internet status**, so it works as a state trigger. The primary node reads `offline` while Home Assistant cannot reach it; child nodes are reported by the primary, so they are unavailable until it returns.
@@ -182,11 +182,13 @@ The same **Network events** entity and bus event also fire the router activity e
 
 | Event type               | When                                                   | Extra fields                                 |
 | ------------------------ | ------------------------------------------------------ | -------------------------------------------- |
+| `channel_scan_requested` | A scan was requested from the button                   | none                                         |
 | `channel_scan_started`   | Channel Finder starts (from Home Assistant or the app) | none                                         |
 | `channel_scan_completed` | Channel Finder finishes                                | none                                         |
+| `speed_test_requested`   | A speed check was requested from the button            | none                                         |
 | `speed_test_started`     | A speed check starts                                   | none                                         |
 | `speed_test_completed`   | A speed check finishes with a result                   | `download_mbps`, `upload_mbps`, `latency_ms` |
-| `speed_test_failed`      | A speed check ends without a result                    | `detail` (the router's exit code)            |
+| `speed_test_failed`      | A speed check ends without a result                    | `detail` (the router's exit code, if any)    |
 
 | Event type              | When                                                                             | Extra fields                                                           |
 | ----------------------- | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
@@ -209,6 +211,8 @@ The same **Network events** entity and bus event also fire the router activity e
 
 The bus event's `device_id` is the device the event concerns: the node for node events and client events, the hub for router-wide events. The logbook (Activity card) lists the bus events by that `device_id`.
 
+In automations, use the **Event received** trigger (`event.received`) on the event entities, as in the examples below. A plain `state` trigger also runs when the entity comes back from **Unavailable**, which repeats the last event after every outage. Entity ids start with the name of your own node.
+
 Pressing a button while the same activity runs, or on firmware without the feature, raises an error in Home Assistant instead of starting it.
 
 Example: notify with the result of every speed check:
@@ -217,11 +221,11 @@ Example: notify with the result of every speed check:
 automation:
   - alias: Report Linksys speed check
     triggers:
-      - trigger: state
-        entity_id: event.living_room_events
-    conditions:
-      - condition: template
-        value_template: "{{ trigger.to_state.attributes.event_type == 'speed_test_completed' }}"
+      - trigger: event.received
+        target:
+          entity_id: event.living_room_network_events
+        options:
+          event_type: speed_test_completed
     actions:
       - action: notify.notify
         data:
@@ -237,11 +241,11 @@ Example: notify when the router restarts:
 automation:
   - alias: Linksys restarted
     triggers:
-      - trigger: state
-        entity_id: event.living_room_events
-    conditions:
-      - condition: template
-        value_template: "{{ trigger.to_state.attributes.event_type == 'node_rebooted' }}"
+      - trigger: event.received
+        target:
+          entity_id: event.living_room_network_events
+        options:
+          event_type: node_rebooted
     actions:
       - action: notify.notify
         data:
@@ -259,7 +263,7 @@ automation:
     actions:
       - action: button.press
         target:
-          entity_id: button.living_room_start_speed_check
+          entity_id: button.living_room_check_speed
 ```
 
 With **Client join and leave events** enabled, each node's **Network client activity** entity and the same bus event also fire `client_joined` and `client_left` with `node_name`, `node_serial`, `client_name` and `client_mac`. The bus event's `device_id` is the node's device. A client that roams fires `client_left` on the old node and `client_joined` on the new one. Clients already connected at startup raise nothing. Events are checked on the **Status refresh** interval.
@@ -270,11 +274,11 @@ Example: notify when a device joins the Office node:
 automation:
   - alias: Device joined Office node
     triggers:
-      - trigger: state
-        entity_id: event.office_client_activity
-    conditions:
-      - condition: template
-        value_template: "{{ trigger.to_state.attributes.event_type == 'client_joined' }}"
+      - trigger: event.received
+        target:
+          entity_id: event.office_network_client_activity
+        options:
+          event_type: client_joined
     actions:
       - action: notify.notify
         data:
