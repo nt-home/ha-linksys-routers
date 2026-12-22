@@ -31,6 +31,10 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 - README automation examples used entity ids that do not exist and a trigger that repeats the last event after every outage
 - The CI test run failed because `habluetooth` was not pinned and version 10 no longer fits the Home Assistant test plugin; `requirements_test.txt` pins 7.2.1, the version Home Assistant 2026.12.0 uses
 
+### Security
+
+- `SECURITY.md` records exception EXC-07 for an advisory in `pillow` 13.0.0 (CVE-2026-137940), which Home Assistant pins, which has no fixed release and which this integration never uses
+
 ## [4.0.0] - 2026-12-17
 
 ### Changed

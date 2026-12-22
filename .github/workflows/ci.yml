@@ -48,9 +48,11 @@ jobs:
         run: pytest -m "perf or soak" --no-cov
       - name: Dependency advisory scan
         # EXC-06 in SECURITY.md: orjson 3.13.0 has no fixed release; review by 2027-01-15.
+        # EXC-07 in SECURITY.md: pillow 13.0.0 has no fixed release; review by 2027-01-15.
         run: >-
           pip-audit -r requirements_test.txt
           --ignore-vuln PYSEC-2026-4403
           --ignore-vuln PYSEC-2026-4404
           --ignore-vuln PYSEC-2026-4405
           --ignore-vuln PYSEC-2026-4406
+          --ignore-vuln CVE-2026-137940
