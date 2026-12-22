@@ -51,8 +51,10 @@ class EventType(StrEnum):
     AUTHENTICATION_FAILED = "authentication_failed"
     CLIENT_JOINED = "client_joined"
     CLIENT_LEFT = "client_left"
+    CHANNEL_SCAN_REQUESTED = "channel_scan_requested"
     CHANNEL_SCAN_STARTED = "channel_scan_started"
     CHANNEL_SCAN_COMPLETED = "channel_scan_completed"
+    SPEED_TEST_REQUESTED = "speed_test_requested"
     SPEED_TEST_STARTED = "speed_test_started"
     SPEED_TEST_COMPLETED = "speed_test_completed"
     SPEED_TEST_FAILED = "speed_test_failed"
@@ -187,6 +189,8 @@ class EventDetector:
         self._scan_running: bool | None = None
         self._speed_running: bool | None = None
         self._speed_id: int | None = None
+        # Refreshes left for the result of a finished speed check to appear.
+        self._speed_result_due = 0
 
     def update(self, snapshot: HubSnapshot) -> tuple[list[LinksysEvent], list[str]]:
         """Return detected events and serials that should be removed."""
@@ -287,7 +291,11 @@ class EventDetector:
                 and now - since >= self._absent_seconds
             ):
                 removed.append(serial)
-                events.append(LinksysEvent(EventType.NODE_REMOVED, None, serial))
+                events.append(
+                    LinksysEvent(
+                        EventType.NODE_REMOVED, self._names.get(serial), serial
+                    )
+                )
         for serial in removed:
             self._known.discard(serial)
             self._absent.pop(serial, None)
@@ -481,21 +489,48 @@ class EventDetector:
         known = self._baseline and self._speed_running is not None
         if known and speed.running and not self._speed_running:
             events.append(LinksysEvent(EventType.SPEED_TEST_STARTED))
-        latest = speed.latest
-        if latest is not None:
-            fresh = latest.result_id is not None and latest.result_id != self._speed_id
-            if known and fresh:
-                events.append(_speed_finished(latest))
-            if latest.result_id is not None:
-                self._speed_id = latest.result_id
+        ended = known and bool(self._speed_running) and not speed.running
         self._speed_running = speed.running
+        latest = speed.latest
+        if latest is not None and latest.result_id is None:
+            # Without an id a new result cannot be told from the previous one.
+            self._speed_result_due = 0
+            return
+        if latest is not None and latest.result_id != self._speed_id:
+            self._speed_result_due = 0
+            self._speed_id = latest.result_id
+            if known:
+                events.append(_speed_finished(latest))
+            return
+        self._speed_without_result(ended, speed.running, events)
+
+    def _speed_without_result(
+        self, ended: bool, running: bool, events: list[LinksysEvent]
+    ) -> None:
+        """Report a speed check that ended but never got a result.
+
+        The result may show up a little after the end, so it gets as many
+        refreshes as any other change before the check counts as failed.
+        """
+        if running:
+            self._speed_result_due = 0
+        elif ended:
+            self._speed_result_due = self._debounce
+        elif self._speed_result_due:
+            self._speed_result_due -= 1
+            if not self._speed_result_due:
+                events.append(LinksysEvent(EventType.SPEED_TEST_FAILED))
 
     def _client_events(self, snapshot: HubSnapshot, events: list[LinksysEvent]) -> None:
         """Emit joined/left per node; a roam is a leave on one and a join on another.
 
-        Only the router reports clients, so bridge mode (or an unknown mode)
-        pauses tracking and forgets the state instead of reporting a mass leave.
+        Only the router reports clients, so bridge mode pauses tracking and
+        forgets the state instead of reporting a mass leave. An unknown mode is
+        one failed read: it pauses tracking but keeps the state, or whoever
+        joined or left meanwhile would never be reported.
         """
+        if snapshot.mode is NetworkMode.UNKNOWN:
+            return
         if snapshot.mode is not NetworkMode.ROUTER:
             self._attached.clear()
             self._clients_seen = False

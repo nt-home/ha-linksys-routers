@@ -14,5 +14,5 @@
     "custom_components.ha_linksys_routers"
   ],
   "requirements": [],
-  "version": "4.0.0"
+  "version": "4.1.0"
 }

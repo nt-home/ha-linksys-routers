@@ -216,9 +216,13 @@ class FastSnapshot:
 
 @dataclass(frozen=True, slots=True)
 class SlowSnapshot:
-    """Data refreshed on the slow interval."""
+    """Data refreshed on the slow interval.
 
-    firmware: Mapping[str, FirmwareStatus] = field(
+    ``firmware`` is None when the router refused the read, which is not the
+    same as a router that reports no status.
+    """
+
+    firmware: Mapping[str, FirmwareStatus] | None = field(
         default_factory=lambda: MappingProxyType({})
     )
     stats: SystemStats = SystemStats()

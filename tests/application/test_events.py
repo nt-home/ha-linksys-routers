@@ -187,7 +187,7 @@ def test_node_removed_after_three_absences() -> None:
         assert removed == []
     events, removed = det.update(snap((node("A"),)))
     assert removed == ["B"]
-    assert events == [LinksysEvent(EventType.NODE_REMOVED, None, "B")]
+    assert events == [LinksysEvent(EventType.NODE_REMOVED, "B", "B")]
     events, removed = det.update(snap((node("A"),)))
     assert events == [] and removed == []
 
@@ -493,7 +493,29 @@ def test_speed_test_existing_result_not_replayed_and_idless_ignored() -> None:
     assert feed(det, act(speed=SpeedTestState(False, result(4)))) == []
     idless = SpeedTestResult(None, None, "Success")
     assert feed(det, act(speed=SpeedTestState(False, idless))) == []
+    fresh = EventDetector()
+    feed(fresh, act(speed=SpeedTestState(True, idless)))
+    assert feed(fresh, *[act(speed=SpeedTestState(False, idless))] * 4) == []
     assert feed(det, act(speed=SpeedTestState(False, result(4)))) == []
+
+
+def test_speed_test_that_ends_without_a_result_fails() -> None:
+    """A run that leaves no result is a failure, after time for a late one."""
+    running = act(speed=SpeedTestState(True, result(1)))
+    ended = act(speed=SpeedTestState(False, result(1)))
+    det = EventDetector()
+    feed(det, ended, running)
+    assert feed(det, ended, ended) == []
+    out = feed(det, ended)
+    assert out == [LinksysEvent(EventType.SPEED_TEST_FAILED)]
+    assert feed(det, ended, ended) == []
+    # A result that is one refresh late still counts as a completed check.
+    feed(det, running, ended)
+    late = act(speed=SpeedTestState(False, result(2)))
+    assert types(feed(det, late, late, late)) == [EventType.SPEED_TEST_COMPLETED]
+    # A new run started before the verdict replaces the old one.
+    feed(det, running, late, running)
+    assert feed(det, running, running) == []
 
 
 def test_speed_test_unsupported_is_silent() -> None:
@@ -653,7 +675,7 @@ def test_absent_node_is_kept_until_the_time_limit() -> None:
     now[0] += 900
     events, removed = det.update(snap((node("A"),)))
     assert removed == ["B"]
-    assert LinksysEvent(EventType.NODE_REMOVED, None, "B") in events
+    assert LinksysEvent(EventType.NODE_REMOVED, "B", "B") in events
 
 
 def _checked(stamp: datetime | None, version: str | None = None) -> HubSnapshot:
