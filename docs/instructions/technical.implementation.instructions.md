@@ -447,12 +447,13 @@ markers = [
 branch = true
 ```
 
-6. Write `{PACKAGE}/manifest.json` with the keys below in the sorted order that hassfest requires, setting `version` to the release version and replacing the example links with the real repository links (Home Assistant, "The integration manifest", 2026, https://developers.home-assistant.io/docs/creating_integration_manifest/).
+6. Write `{PACKAGE}/manifest.json` with the keys below in the sorted order that hassfest requires, setting `version` to the release version, choosing one to three `categories` with the primary one first (Home Assistant, "Integration categories", 2026, https://contributors.home-assistant.io/core/integrations/categories/) and replacing the example links with the real repository links (Home Assistant, "The integration manifest", 2026, https://developers.home-assistant.io/docs/creating_integration_manifest/).
 
 ```json
 {
   "domain": "example_device",
   "name": "Example Device",
+  "categories": ["sensors"],
   "codeowners": ["@example-owner"],
   "config_flow": true,
   "dependencies": [],

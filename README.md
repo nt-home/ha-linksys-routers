@@ -1,6 +1,6 @@
 # HA Linksys Routers
 
-![Language](https://img.shields.io/badge/language-Python-blue) ![Version](https://img.shields.io/badge/version-4.1.1-informational) ![License](https://img.shields.io/badge/license-MIT-green) ![Build](https://img.shields.io/github/actions/workflow/status/nt-home/ha-linksys-routers/ci.yml)
+![Language](https://img.shields.io/badge/language-Python-blue) ![Version](https://img.shields.io/badge/version-4.1.2-informational) ![License](https://img.shields.io/badge/license-MIT-green) ![Build](https://img.shields.io/github/actions/workflow/status/nt-home/ha-linksys-routers/ci.yml)
 
 Local control of Linksys routers over the JNAP HTTP API: the Velop MX-series mesh (built for the MX2000 / Atlas 6, compatible with other MX models) and, from 3.0.0, the MAX-STREAM MR-series (verified on the MR7350 AX1800). No cloud. Not affiliated with Linksys.
 
@@ -27,6 +27,7 @@ Local control of Linksys routers over the JNAP HTTP API: the Velop MX-series mes
 - **Audit log**: setup, reauthentication, reconfiguration, option changes, failed sign-in, reboot, channel scan, speed check, key rotation and refused access are logged by `custom_components.ha_linksys_routers.audit` with the outcome and the Home Assistant user id, never a password, key or address.
 - **Repairs** warn about a hub reached over plain HTTP or over HTTPS without certificate verification until the connection is changed.
 - One request at a time is sent to the router, and the setup check gives up after 30 seconds, so a slow router is never hit by overlapping logins.
+- Listed in the integration categories **Routers & network** and **Network presence** (`categories` in `manifest.json`).
 - All mesh nodes (primary and children) are added; the hub device has the child nodes linked underneath it.
 - Works in router and bridge mode (the hub-wide client total, client events and device trackers exist only in router mode).
 - Reconfigure, re-authenticate and tune options: node names, areas, included nodes, refresh intervals, client join and leave events, presence tracking. The **Linksys options** form lists the **Mesh nodes** card first, then **Refresh**, then **Clients**.
