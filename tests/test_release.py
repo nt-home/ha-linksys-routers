@@ -8,6 +8,8 @@ import tomllib
 from importlib.metadata import version as installed_version
 from pathlib import Path
 
+import homeassistant
+
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "custom_components" / "ha_linksys_routers" / "manifest.json"
 
@@ -24,6 +26,28 @@ def test_manifest_and_project_versions_match() -> None:
     assert f"version-{version}-informational" in (ROOT / "README.md").read_text(
         encoding="utf-8"
     )
+
+
+def test_manifest_categories_are_known_to_home_assistant() -> None:
+    """The HACS validation warns without categories and fails on an unknown one."""
+    catalog = json.loads(
+        (
+            Path(homeassistant.__path__[0])
+            / "generated"
+            / "integration_categories.json"
+        ).read_text(encoding="utf-8")
+    )
+    known = {item["slug"] for item in catalog} | {
+        f"{item['slug']}.{sub['slug']}"
+        for item in catalog
+        for sub in item.get("subcategories", [])
+    }
+    categories = json.loads(MANIFEST.read_text(encoding="utf-8"))["categories"]
+    assert 1 <= len(categories) <= 3
+    assert len(set(categories)) == len(categories)
+    assert set(categories) <= known
+    parents = {c.split(".")[0] for c in categories if "." in c}
+    assert not parents & set(categories)
 
 
 def test_changelog_has_a_section_for_the_manifest_version() -> None:

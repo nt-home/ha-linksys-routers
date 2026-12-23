@@ -4,6 +4,23 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [4.1.2] - 2026-12-23
+
+### Added
+
+- The integration categories **Routers & network** and **Network presence** in `manifest.json`, which the Marketplace catalog uses to describe the integration
+- A test that every category is one Home Assistant knows and that the hassfest rules for the list are met
+
+### Changed
+
+- Test tooling is pinned to `pytest-homeassistant` 2026.12.3 (Home Assistant 2026.12.3) and `ruff` 0.17.8
+- The manifest template in the implementation instructions contains the `categories` key
+- Changed the version to 4.1.2 in `manifest.json` and `pyproject.toml`; the minimum Home Assistant version stays 2026.11
+
+### Fixed
+
+- The HACS validation warned that the manifest has no categories
+
 ## [4.1.1] - 2026-12-23
 
 ### Added
@@ -516,7 +533,8 @@ First stable release.
 - `reboot_node` and `refresh_now` actions, redacted diagnostics, repair issue for locked admin accounts.
 - Emulated JNAP router test harness (router mode, bridge mode, self-signed HTTPS, failure modes).
 
-[Unreleased]: https://github.com/nt-home/ha-linksys-routers/compare/v4.1.1...HEAD
+[Unreleased]: https://github.com/nt-home/ha-linksys-routers/compare/v4.1.2...HEAD
+[4.1.2]: https://github.com/nt-home/ha-linksys-routers/compare/v4.1.1...v4.1.2
 [4.1.1]: https://github.com/nt-home/ha-linksys-routers/compare/v4.1.0...v4.1.1
 [4.1.0]: https://github.com/nt-home/ha-linksys-routers/compare/v4.0.0...v4.1.0
 [4.0.0]: https://github.com/nt-home/ha-linksys-routers/compare/v3.2.0...v4.0.0
