@@ -13,6 +13,10 @@ from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_VERIFY
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.components.diagnostics import (
+    get_diagnostics_for_config_entry,
+)
+from pytest_homeassistant.typing import ClientSessionGenerator
 
 from custom_components.ha_linksys_routers import application
 from custom_components.ha_linksys_routers.application import credentials
@@ -149,18 +153,17 @@ async def test_migration_keeps_already_encrypted_and_rejects_future(
 
 
 async def test_diagnostics_never_contain_password_or_ciphertext(
-    hass: HomeAssistant, emulator: Emulator, mock_entry: MockConfigEntry
+    hass: HomeAssistant,
+    emulator: Emulator,
+    mock_entry: MockConfigEntry,
+    hass_client: ClientSessionGenerator,
 ) -> None:
-    from homeassistant.components.diagnostics import REDACTED  # noqa: F401
-
-    from custom_components.ha_linksys_routers.diagnostics import (
-        async_get_config_entry_diagnostics,
-    )
-
     mock_entry.add_to_hass(hass)
     await hass.config_entries.async_setup(mock_entry.entry_id)
     await hass.async_block_till_done()
-    text = json.dumps(await async_get_config_entry_diagnostics(hass, mock_entry))
+    text = json.dumps(
+        await get_diagnostics_for_config_entry(hass, hass_client, mock_entry)
+    )
     assert PASSWORD not in text
     assert mock_entry.data[CONF_PASSWORD] not in text
 

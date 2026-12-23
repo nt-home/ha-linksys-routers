@@ -8,11 +8,19 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
-from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
+from pytest_homeassistant.common import (
+    MockConfigEntry,
+    async_capture_events,
+    async_fire_time_changed,
+)
+from pytest_homeassistant.components.diagnostics import (
+    get_diagnostics_for_config_entry,
+)
+from pytest_homeassistant.typing import ClientSessionGenerator
 
 from custom_components.ha_linksys_routers.const import (
     DOMAIN,
@@ -44,17 +52,6 @@ async def _setup(hass: HomeAssistant, entry: MockConfigEntry) -> LinksysCoordina
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     return entry.runtime_data
-
-
-def _capture(hass: HomeAssistant) -> list[Event]:
-    events: list[Event] = []
-
-    @callback
-    def _record(event: Event) -> None:
-        events.append(event)
-
-    hass.bus.async_listen(EVENT_BUS_NAME, _record)
-    return events
 
 
 async def _refresh(
@@ -159,7 +156,7 @@ async def test_wan_events_debounced(
     hass: HomeAssistant, mock_entry: MockConfigEntry, emulator: Emulator
 ) -> None:
     """WAN loss fires once after two consecutive refreshes, never at startup."""
-    events = _capture(hass)
+    events = async_capture_events(hass, EVENT_BUS_NAME)
     coordinator = await _setup(hass, mock_entry)
     assert events == []
     emulator.wan_status = "Disconnected"
@@ -180,7 +177,7 @@ async def test_node_offline_added_removed(
     hass: HomeAssistant, mock_entry: MockConfigEntry, emulator: Emulator
 ) -> None:
     """Node transitions emit events and stale devices are removed."""
-    events = _capture(hass)
+    events = async_capture_events(hass, EVENT_BUS_NAME)
     coordinator = await _setup(hass, mock_entry)
     office = emulator.devices[2]
     saved = office["connections"]
@@ -218,7 +215,7 @@ async def test_firmware_update_event(
     hass: HomeAssistant, mock_entry: MockConfigEntry, emulator: Emulator
 ) -> None:
     """A newly available firmware raises one event and flips the update entity."""
-    events = _capture(hass)
+    events = async_capture_events(hass, EVENT_BUS_NAME)
     coordinator = await _setup(hass, mock_entry)
     emulator.firmware = [
         {"deviceUUID": "node-2", "availableUpdate": {"firmwareVersion": "9.9.9"}}
@@ -235,7 +232,7 @@ async def test_mode_change_reloads_once(
     hass: HomeAssistant, mock_entry: MockConfigEntry, emulator: Emulator
 ) -> None:
     """Router to bridge fires mode_changed and reloads the entry."""
-    events = _capture(hass)
+    events = async_capture_events(hass, EVENT_BUS_NAME)
     coordinator = await _setup(hass, mock_entry)
     emulator.wan_type = "Bridge"
     await _refresh(hass, coordinator, 2)
@@ -334,7 +331,7 @@ async def test_auth_failure_starts_reauth(
     hass: HomeAssistant, mock_entry: MockConfigEntry, emulator: Emulator
 ) -> None:
     """A rejected password mid-run raises reauth and fires an event once."""
-    events = _capture(hass)
+    events = async_capture_events(hass, EVENT_BUS_NAME)
     coordinator = await _setup(hass, mock_entry)
     emulator.password = "changed-password"  # noqa: S105
     await _refresh(hass, coordinator)
@@ -491,15 +488,13 @@ async def test_area_assigned_on_first_creation_only(
 
 
 async def test_diagnostics_redacted(
-    hass: HomeAssistant, mock_entry: MockConfigEntry
+    hass: HomeAssistant,
+    mock_entry: MockConfigEntry,
+    hass_client: ClientSessionGenerator,
 ) -> None:
     """Diagnostics contain counts but no password, host, serial or MAC."""
-    from custom_components.ha_linksys_routers.diagnostics import (  # noqa: PLC0415
-        async_get_config_entry_diagnostics,
-    )
-
     await _setup(hass, mock_entry)
-    data = await async_get_config_entry_diagnostics(hass, mock_entry)
+    data = await get_diagnostics_for_config_entry(hass, hass_client, mock_entry)
     text = repr(data)
     assert data["node_count"] == 3
     assert data["mode"] == "router"
@@ -641,7 +636,7 @@ async def test_client_events_off_by_default(
     hass: HomeAssistant, mock_entry: MockConfigEntry, emulator: Emulator
 ) -> None:
     """No client activity entity or bus event exists unless opted in."""
-    events = _capture(hass)
+    events = async_capture_events(hass, EVENT_BUS_NAME)
     coordinator = await _setup(hass, mock_entry)
     emulator.devices.append(client_device(9, "node-3"))
     await _refresh(hass, coordinator, 3)
@@ -655,7 +650,7 @@ async def test_client_join_leave_events_per_node(
 ) -> None:
     """A client joining, roaming and leaving fires on the node it touched."""
     _enable_client_events(hass, mock_entry)
-    events = _capture(hass)
+    events = async_capture_events(hass, EVENT_BUS_NAME)
     coordinator = await _setup(hass, mock_entry)
     for name in ("living_room", "bedroom", "office"):
         assert hass.states.get(f"event.{name}_network_client_activity") is not None
@@ -831,7 +826,7 @@ async def test_speed_check_button_events_and_sensors(
     hass: HomeAssistant, mock_entry: MockConfigEntry, emulator: Emulator
 ) -> None:
     """Pressing the button runs a check; results and events follow."""
-    events = _capture(hass)
+    events = async_capture_events(hass, EVENT_BUS_NAME)
     coordinator = await _setup(hass, mock_entry)
     await hass.services.async_call(
         "button",
@@ -896,7 +891,7 @@ async def test_speed_check_failed_event(
     hass: HomeAssistant, mock_entry: MockConfigEntry, emulator: Emulator
 ) -> None:
     """An aborted run fires the failed event with the exit code."""
-    events = _capture(hass)
+    events = async_capture_events(hass, EVENT_BUS_NAME)
     coordinator = await _setup(hass, mock_entry)
     await coordinator.async_start_speed_test()
     emulator.finish_speed(exit_code="SpeedTestExecutionError")
@@ -909,7 +904,7 @@ async def test_channel_scan_button_and_events(
     hass: HomeAssistant, mock_entry: MockConfigEntry, emulator: Emulator
 ) -> None:
     """Scan Channels starts Channel Finder and reports its start and end."""
-    events = _capture(hass)
+    events = async_capture_events(hass, EVENT_BUS_NAME)
     coordinator = await _setup(hass, mock_entry)
     await hass.services.async_call(
         "button",
@@ -948,7 +943,7 @@ async def test_app_started_run_is_detected(
     hass: HomeAssistant, mock_entry: MockConfigEntry, emulator: Emulator
 ) -> None:
     """A scan or speed check started elsewhere (the app) is seen too."""
-    events = _capture(hass)
+    events = async_capture_events(hass, EVENT_BUS_NAME)
     coordinator = await _setup(hass, mock_entry)
     emulator.scan_running = True
     emulator.speed_starts = 1
@@ -1030,17 +1025,16 @@ async def test_speed_start_failure(
 
 
 async def test_diagnostics_include_speed_summary(
-    hass: HomeAssistant, mock_entry: MockConfigEntry, emulator: Emulator
+    hass: HomeAssistant,
+    mock_entry: MockConfigEntry,
+    emulator: Emulator,
+    hass_client: ClientSessionGenerator,
 ) -> None:
     """Diagnostics carry the speed numbers without identifying data."""
-    from custom_components.ha_linksys_routers.diagnostics import (  # noqa: PLC0415
-        async_get_config_entry_diagnostics,
-    )
-
     emulator.speed_starts = 1
     emulator.finish_speed()
     await _setup(hass, mock_entry)
-    data = await async_get_config_entry_diagnostics(hass, mock_entry)
+    data = await get_diagnostics_for_config_entry(hass, hass_client, mock_entry)
     assert data["channel_scan_running"] is False
     assert data["speed_test"] == {
         "running": False,
@@ -1052,19 +1046,18 @@ async def test_diagnostics_include_speed_summary(
 
 
 async def test_diagnostics_speed_unsupported(
-    hass: HomeAssistant, mock_entry: MockConfigEntry, emulator: Emulator
+    hass: HomeAssistant,
+    mock_entry: MockConfigEntry,
+    emulator: Emulator,
+    hass_client: ClientSessionGenerator,
 ) -> None:
     """Unsupported firmware reports no speed summary."""
-    from custom_components.ha_linksys_routers.diagnostics import (  # noqa: PLC0415
-        async_get_config_entry_diagnostics,
-    )
-
     emulator.unknown_actions |= {
         "http://linksys.com/jnap/healthcheck/GetHealthCheckStatus",
         "http://linksys.com/jnap/healthcheck/GetHealthCheckResults",
     }
     await _setup(hass, mock_entry)
-    data = await async_get_config_entry_diagnostics(hass, mock_entry)
+    data = await get_diagnostics_for_config_entry(hass, hass_client, mock_entry)
     assert data["speed_test"] is None
 
 
@@ -1078,7 +1071,7 @@ async def test_busy_hub_timeout_keeps_data_during_run(
         ConnectionTimeoutError,
     )
 
-    events = _capture(hass)
+    events = async_capture_events(hass, EVENT_BUS_NAME)
     coordinator = await _setup(hass, mock_entry)
     await coordinator.async_start_speed_test()
     with patch.object(
@@ -1251,7 +1244,7 @@ async def test_online_since_sensor_and_reboot_event(
     hass: HomeAssistant, mock_entry: MockConfigEntry, emulator: Emulator
 ) -> None:
     """Online since is a stable timestamp; a restart fires one reboot event."""
-    events = _capture(hass)
+    events = async_capture_events(hass, EVENT_BUS_NAME)
     coordinator = await _setup(hass, mock_entry)
     entity_id = "sensor.living_room_online_since"
     first = hass.states.get(entity_id)

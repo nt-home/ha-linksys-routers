@@ -1,7 +1,7 @@
-pytest-homeassistant==2026.12.0
+pytest-homeassistant==2026.12.2
 habluetooth==7.2.1
-ruff==0.17.6
+ruff==0.17.7
 mypy==2.4.1
-pylint==4.1.5
+pylint==4.2.0
 pytest-cov==7.1.0
 pip-audit==2.10.1

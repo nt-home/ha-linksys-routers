@@ -6,12 +6,13 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.components.diagnostics import (
+    get_diagnostics_for_config_entry,
+)
+from pytest_homeassistant.typing import ClientSessionGenerator
 
 from custom_components.ha_linksys_routers.const import DOMAIN
 from custom_components.ha_linksys_routers.coordinator import LinksysCoordinator
-from custom_components.ha_linksys_routers.diagnostics import (
-    async_get_config_entry_diagnostics,
-)
 from tests.emulator.server import MR_SERIAL, PRIMARY_SERIAL, Emulator
 
 
@@ -92,11 +93,13 @@ async def test_mr7350_port_state_follows_the_router(
 
 
 async def test_mr7350_diagnostics(
-    hass: HomeAssistant, mr_entry: MockConfigEntry
+    hass: HomeAssistant,
+    mr_entry: MockConfigEntry,
+    hass_client: ClientSessionGenerator,
 ) -> None:
     """Diagnostics name the family and ports but no identifier."""
     await _setup(hass, mr_entry)
-    data = await async_get_config_entry_diagnostics(hass, mr_entry)
+    data = await get_diagnostics_for_config_entry(hass, hass_client, mr_entry)
     assert data["family"] == "max_stream_mr"
     assert data["ethernet_ports"]["lan"][3] == "100mbps"
     assert data["settings"] == {

@@ -73,19 +73,21 @@ This section defines what is implemented and what must exist before implementati
 | -------------------- | ----------------------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------- |
 | Python               | 3.14 with patch 3.14.2 or newer                       | `python3.14 --version`                                              | `Python 3.14.` followed by a patch of 2 or higher |
 | uv                   | Any current release, verified with 0.12.3             | `uv --version`                                                      | `uv ` followed by a version number                |
-| Home Assistant Core  | 2026.12.0 pulled in by the test plugin                | `python -c "import homeassistant.const as c; print(c.__version__)"` | `2026.12.0`                                       |
-| pytest-homeassistant | 2026.12.0, always equal to the Home Assistant version | `pip show pytest-homeassistant`                                     | `Version: 2026.12.0`                              |
+| Home Assistant Core  | 2026.12.2 pulled in by the test plugin                | `python -c "import homeassistant.const as c; print(c.__version__)"` | `2026.12.2`                                       |
+| pytest-homeassistant | 2026.12.2, always equal to the Home Assistant version | `pip show pytest-homeassistant`                                     | `Version: 2026.12.2`                              |
 | pytest               | 9.2.0 as pinned by pytest-homeassistant               | `pytest --version`                                                  | `pytest 9.2.0`                                    |
-| Ruff                 | 0.17.6                                                | `ruff --version`                                                    | `ruff 0.17.6`                                     |
+| Ruff                 | 0.17.7                                                | `ruff --version`                                                    | `ruff 0.17.7`                                     |
 | mypy                 | 2.4.1                                                 | `mypy --version`                                                    | `mypy 2.4.1` followed by a build note             |
-| Pylint               | 4.1.5                                                 | `pylint --version`                                                  | `pylint 4.1.5`                                    |
+| Pylint               | 4.2.0                                                 | `pylint --version`                                                  | `pylint 4.2.0`                                    |
 | pytest-cov           | 7.1.0                                                 | `pip show pytest-cov`                                               | `Version: 7.1.0`                                  |
 | pip-audit            | 2.10.1                                                | `pip-audit --version`                                               | `pip-audit 2.10.1`                                |
 | cyclonedx-bom        | 9.0.2                                                 | `cyclonedx-py --version`                                            | `9.0.2`                                           |
 
-> Assumption: pytest-homeassistant 2026.12.0 pins pytest 9.2.0, which matches the coding instructions, so OPEN-01 is closed as of 2026-12-14.
+> Assumption: pytest-homeassistant 2026.12.2 pins pytest 9.2.0, which matches the coding instructions, so OPEN-01 is closed as of 2026-12-23.
 
-> Assumption: Home Assistant 2026.12.2 and the 2026.12.1 plugin exist on PyPI, but they are newer than the 7-day release-age cutoff of the maintainer's package manager configuration (`exclude-newer = "7d"`), so tests run against 2026.12.0 and the pin moves to the next release older than 7 days (OPEN-10, RISK-05).
+> Assumption: pytest-homeassistant 2026.12.3 exists on PyPI, but it is newer than the 7-day release-age cutoff of the maintainer's package manager configuration (`exclude-newer = "7d"`), so tests run against 2026.12.2 and the pin moves to the next release older than 7 days (OPEN-10, RISK-05). The same cutoff holds back Ruff 0.17.8, mypy 2.5.0 and Pylint 4.2.1. `habluetooth` stays at 7.2.1, the version Home Assistant 2026.12.2 pins, although newer releases exist.
+
+> Assumption: The integration runs on Python 3.14.2 or newer, but the test environment needs a later patch: on 3.14.2 the tests that use the recorder fixture fail while `unittest.mock` reads Home Assistant's type hints. The suite is verified with 3.14.11, so select a current patch when `uv venv` picks an older one.
 
 > Assumption: A machine with 4 GB of free memory and 2 GB of free disk space is enough for the development environment, because the verified environment used 742 MB of disk.
 
@@ -105,11 +107,12 @@ uv venv --python 3.14 .venv
 
 ```bash
 cat > requirements_test.txt <<'EOF'
-pytest-homeassistant==2026.12.0
+pytest-homeassistant==2026.12.2
+habluetooth==7.2.1
 pytest-cov==7.1.0
-ruff==0.17.6
+ruff==0.17.7
 mypy==2.4.1
-pylint==4.1.5
+pylint==4.2.0
 pip-audit==2.10.1
 cyclonedx-bom==9.0.2
 EOF
@@ -125,7 +128,7 @@ uv pip install --python .venv/bin/python -r requirements_test.txt
 
 **Verification check.** Run `python --version && ruff --version && mypy --version && pytest --version` and compare the output with the table above.
 
-**Expected outcome.** Python reports 3.14.x, Ruff reports 0.17.6, mypy reports 2.4.1 and pytest reports 9.2.0, and the directory `.venv` exists and is ignored by git.
+**Expected outcome.** Python reports 3.14.x, Ruff reports 0.17.7, mypy reports 2.4.1 and pytest reports 9.2.0, and the directory `.venv` exists and is ignored by git.
 
 **On failure.** If the plugin version cannot be resolved, confirm the matching Home Assistant release exists on PyPI, because upload problems have delayed a release before (home-assistant/core issue 190470, 2026), and pin the newest published plugin version instead.
 
@@ -3537,11 +3540,11 @@ This section defines how the implementation is proven correct. Every test activi
 | Level       | Scope                                                                                                           | Tool                                       | Requirement              |
 | ----------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | ------------------------ |
 | Unit        | Domain rules, mapper, cipher with no platform and no device                                                     | pytest 9.0.3                               | TST-01, CI-006           |
-| Integration | Setup, coordinator, config flow, actions and diagnostics through the `hass` fixture and a mocked device library | pytest with pytest-homeassistant 2026.11.3 | TST-02, FR-01 to FR-08   |
+| Integration | Setup, coordinator, config flow, actions and diagnostics through the `hass` fixture and a mocked device library | pytest with pytest-homeassistant 2026.12.2 | TST-02, FR-01 to FR-08   |
 | End to end  | Setup from the flow, first refresh, an action, unload                                                           | Same                                       | TST-03                   |
 | Security    | Controls SEC-01 to SEC-30 and the hostile payload corpus                                                        | pytest marker `security`                   | TST-04                   |
 | Performance | Refresh timing, load, stress, soak and spike                                                                    | pytest markers `perf` and `soak`           | TST-05, PERF-02, PERF-05 |
-| Static      | Lint, format, types, docstrings and import direction                                                            | Ruff 0.17.6, Pylint 4.1.5, mypy 2.4.1      | CI-048 to CI-054         |
+| Static      | Lint, format, types, docstrings and import direction                                                            | Ruff 0.17.7, Pylint 4.2.0, mypy 2.4.1      | CI-048 to CI-054         |
 
 **Test data and environments.** Apply these rules to all tests.
 
@@ -4209,8 +4212,8 @@ The sources below were opened and read between 2026-12-01 and 2026-12-03 unless 
 - pytest-homeassistant-custom-component package page. Matthew Flamm, 2026. https://pypi.org/project/pytest-homeassistant-custom-component/
 - pytest-homeassistant and Home Assistant 2026.11.0 missing from PyPI. Home Assistant Core issue 190470, 2026. https://github.com/home-assistant/core/issues/190470
 - Hello from Home Assistant, announcement of the replacement test package. pytest-homeassistant-custom-component issue 260, 2026. https://github.com/MatthewFlamm/pytest-homeassistant-custom-component/issues/260
-- Ruff 0.17.6. Astral, 2026. https://pypi.org/project/ruff/
-- Pylint 4.1.5. Pylint contributors, 2026. https://pypi.org/project/pylint/
+- Ruff 0.17.7. Astral, 2026. https://pypi.org/project/ruff/
+- Pylint 4.2.0. Pylint contributors, 2026. https://pypi.org/project/pylint/
 - Advanced client usage, including the `ssl` argument and `Fingerprint`. aiohttp, 2026. https://docs.aiohttp.org/en/stable/client_advanced.html
 - ssl, TLS/SSL wrapper for socket objects. Python Software Foundation, 2026. https://docs.python.org/3/library/ssl.html
 - mypy 2.4.1. mypy community, 2026. https://pypi.org/project/mypy/
