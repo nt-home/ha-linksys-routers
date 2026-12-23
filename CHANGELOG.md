@@ -13,7 +13,7 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 ### Changed
 
 - The integration behaves as in 4.1.0; this version changes only the tests, their tooling and the documentation
-- Test tooling is pinned to `pytest-homeassistant` 2026.12.2 (Home Assistant 2026.12.2)
+- Test tooling is pinned to `pytest-homeassistant` 2026.12.2 (Home Assistant 2026.12.2), `ruff` 0.17.7 and `pylint` 4.2.0; the minimum Home Assistant version stays 2026.11
 - Tests capture bus events with the plugin's `async_capture_events`, and diagnostics tests download the file through Home Assistant's diagnostics endpoint with `get_diagnostics_for_config_entry`
 - The README describes the test plugin and how to install the test requirements
 - Changed the version to 4.1.1 in `manifest.json` and `pyproject.toml`
