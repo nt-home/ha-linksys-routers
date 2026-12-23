@@ -13,6 +13,7 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ### Changed
 
+- Test tooling is pinned to `pytest-homeassistant` 2026.12.3 (Home Assistant 2026.12.3) and `ruff` 0.17.8
 - The manifest template in the implementation instructions contains the `categories` key
 - Changed the version to 4.1.2 in `manifest.json` and `pyproject.toml`; the minimum Home Assistant version stays 2026.11
 
