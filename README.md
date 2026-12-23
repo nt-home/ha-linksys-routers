@@ -1,6 +1,6 @@
 # HA Linksys Routers
 
-![Language](https://img.shields.io/badge/language-Python-blue) ![Version](https://img.shields.io/badge/version-4.1.0-informational) ![License](https://img.shields.io/badge/license-MIT-green) ![Build](https://img.shields.io/github/actions/workflow/status/nt-home/ha-linksys-routers/ci.yml)
+![Language](https://img.shields.io/badge/language-Python-blue) ![Version](https://img.shields.io/badge/version-4.1.1-informational) ![License](https://img.shields.io/badge/license-MIT-green) ![Build](https://img.shields.io/github/actions/workflow/status/nt-home/ha-linksys-routers/ci.yml)
 
 Local control of Linksys routers over the JNAP HTTP API: the Velop MX-series mesh (built for the MX2000 / Atlas 6, compatible with other MX models) and, from 3.0.0, the MAX-STREAM MR-series (verified on the MR7350 AX1800). No cloud. Not affiliated with Linksys.
 
@@ -315,9 +315,12 @@ The repository includes project instructions for Claude Code. `CLAUDE.md` at the
 
 ## Tests
 
+The tests use [`pytest-homeassistant`](https://pypi.org/project/pytest-homeassistant/), the official Home Assistant test plugin, released with every Home Assistant version. `requirements_test.txt` pins it to the Home Assistant version the tests run against. The plugin loads by itself and enables custom integrations, so tests request fixtures such as `hass` by name. Do not install `pytest-homeassistant-custom-component` next to it: the two supply overlapping fixtures.
+
 Run the linters, type check and test suite against an emulated JNAP router (`tests/emulator/server.py`):
 
 ```bash
+pip install -r requirements_test.txt
 ruff check . && ruff format --check . && mypy custom_components && pytest
 ```
 

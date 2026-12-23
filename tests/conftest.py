@@ -27,11 +27,6 @@ from tests.emulator.server import (
 
 
 @pytest.fixture(autouse=True)
-def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
-    """Allow loading the integration from custom_components."""
-
-
-@pytest.fixture(autouse=True)
 def allow_loopback(socket_enabled: None) -> Generator[None]:
     """Let tests talk to the localhost emulator and bypass the host guard."""
     with patch(

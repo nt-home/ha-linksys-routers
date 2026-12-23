@@ -9,10 +9,11 @@ from unittest.mock import patch
 
 import pytest
 from homeassistant.auth.const import GROUP_ID_ADMIN, GROUP_ID_USER
-from homeassistant.core import Context, Event, HomeAssistant, callback
+from homeassistant.core import Context, Event, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, Unauthorized
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from pytest_homeassistant.common import async_capture_events
 
 from custom_components.ha_linksys_routers.const import (
     DOMAIN,
@@ -34,17 +35,6 @@ CHECK = "button.living_room_check_for_firmware_update"
 INSTALL = "button.living_room_install_firmware_update"
 UPNP_SWITCH = "switch.living_room_upnp"
 DFS_SWITCH = "switch.living_room_dfs_channels"
-
-
-def _capture(hass: HomeAssistant) -> list[Event]:
-    events: list[Event] = []
-
-    @callback
-    def _record(event: Event) -> None:
-        events.append(event)
-
-    hass.bus.async_listen(EVENT_BUS_NAME, _record)
-    return events
 
 
 def _types(events: list[Event]) -> list[str]:
@@ -106,7 +96,7 @@ async def test_check_button_asks_the_router_and_reports_the_result(
         {"deviceUUID": "node-2", "lastSuccessfulCheckTime": "2026-12-01T00:00:00Z"}
     ]
     await _setup(hass, mock_entry, emulator)
-    events = _capture(hass)
+    events = async_capture_events(hass, EVENT_BUS_NAME)
     emulator.firmware_check_stamp = "2026-12-14T00:00:00Z"
     await _press(hass, CHECK)
     await hass.async_block_till_done()
@@ -132,7 +122,7 @@ async def test_check_reports_the_offered_version(
         }
     ]
     await _setup(hass, mock_entry, emulator)
-    events = _capture(hass)
+    events = async_capture_events(hass, EVENT_BUS_NAME)
     emulator.firmware_check_stamp = "2026-12-14T00:00:00Z"
     await _press(hass, CHECK)
     await hass.async_block_till_done()
@@ -196,7 +186,7 @@ async def test_install_button_installs_when_allowed(
         }
     ]
     await _setup(hass, mock_entry, emulator, allow_install=True)
-    events = _capture(hass)
+    events = async_capture_events(hass, EVENT_BUS_NAME)
     await _press(hass, INSTALL)
     await hass.async_block_till_done()
     assert len(emulator.firmware_installs) == 1
@@ -270,7 +260,7 @@ async def test_upnp_switch_writes_all_three_flags_and_reports(
 ) -> None:
     """Turning UPnP off keeps the other flags and fires both events."""
     await _setup(hass, mock_entry, emulator)
-    events = _capture(hass)
+    events = async_capture_events(hass, EVENT_BUS_NAME)
     assert hass.states.get(UPNP_SWITCH).state == "on"
     await _switch(hass, UPNP_SWITCH, False)
     assert emulator.upnp_writes == [
@@ -295,7 +285,7 @@ async def test_dfs_switch_and_status_sensor(
 ) -> None:
     """DFS shows a status sensor, switches, and reports the change."""
     await _setup(hass, mock_entry, emulator)
-    events = _capture(hass)
+    events = async_capture_events(hass, EVENT_BUS_NAME)
     status = "sensor.living_room_dfs_status"
     assert hass.states.get(status).state == "disabled"
     assert hass.states.get(DFS_SWITCH).state == "off"
@@ -387,7 +377,7 @@ async def test_a_change_made_elsewhere_is_reported(
 ) -> None:
     """Flipping UPnP in the Linksys app fires the event on the next read."""
     coordinator = await _setup(hass, mock_entry, emulator)
-    events = _capture(hass)
+    events = async_capture_events(hass, EVENT_BUS_NAME)
     emulator.upnp_enabled = False
     coordinator._slow_at = None
     await coordinator.async_refresh()
@@ -535,7 +525,7 @@ async def test_install_reports_the_request_before_the_start(
         }
     ]
     coordinator = await _setup(hass, mock_entry, emulator, allow_install=True)
-    events = _capture(hass)
+    events = async_capture_events(hass, EVENT_BUS_NAME)
     await _press(hass, INSTALL)
     await hass.async_block_till_done()
     assert _types(events) == ["firmware_update_requested", "firmware_update_started"]

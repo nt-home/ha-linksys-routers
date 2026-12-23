@@ -17,6 +17,10 @@ from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, Unauthorized
 from homeassistant.helpers import issue_registry as ir
 from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.components.diagnostics import (
+    get_diagnostics_for_config_entry,
+)
+from pytest_homeassistant.typing import ClientSessionGenerator
 
 from custom_components.ha_linksys_routers.application import credentials
 from custom_components.ha_linksys_routers.application.credentials import (
@@ -519,14 +523,13 @@ async def test_probe_is_bounded(emulator: Emulator) -> None:
 
 
 async def test_diagnostics_redact_the_port(
-    hass: HomeAssistant, emulator: Emulator, mock_entry: MockConfigEntry
+    hass: HomeAssistant,
+    emulator: Emulator,
+    mock_entry: MockConfigEntry,
+    hass_client: ClientSessionGenerator,
 ) -> None:
-    from custom_components.ha_linksys_routers.diagnostics import (  # noqa: PLC0415
-        async_get_config_entry_diagnostics,
-    )
-
     await _loaded(hass, mock_entry)
-    data = await async_get_config_entry_diagnostics(hass, mock_entry)
+    data = await get_diagnostics_for_config_entry(hass, hass_client, mock_entry)
     assert data["entry"]["data"]["port"] == "**REDACTED**"
     assert data["entry"]["data"][CONF_PASSWORD] == "**REDACTED**"
 

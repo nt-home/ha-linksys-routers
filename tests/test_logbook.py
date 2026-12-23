@@ -15,7 +15,7 @@ from homeassistant.core import Context, HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry, async_capture_events
 from pytest_homeassistant.components.recorder.common import async_wait_recording_done
 
 import custom_components.ha_linksys_routers as integration
@@ -31,15 +31,6 @@ if TYPE_CHECKING:
 _IDS = itertools.count(1)
 CHILD_SERIAL = "12K10M22222222"
 OFFICE_SERIAL = "12K10M33333333"
-
-
-@pytest.fixture(autouse=True)
-def auto_enable_custom_integrations() -> None:
-    """Override the shared fixture: the recorder must be created before ``hass``.
-
-    Each test requests ``recorder_mock`` first and ``enable_custom_integrations``
-    right after it.
-    """
 
 
 async def _setup(hass: HomeAssistant, entry: MockConfigEntry) -> LinksysCoordinator:
@@ -95,7 +86,6 @@ def _messages(rows: list[dict[str, Any]]) -> list[str]:
 
 async def test_hub_activity_lists_wan_events(
     recorder_mock: Recorder,
-    enable_custom_integrations: None,
     hass: HomeAssistant,
     hass_ws_client: ClientSessionGenerator,
     mock_entry: MockConfigEntry,
@@ -115,7 +105,6 @@ async def test_hub_activity_lists_wan_events(
 
 async def test_child_activity_lists_its_own_events(
     recorder_mock: Recorder,
-    enable_custom_integrations: None,
     hass: HomeAssistant,
     hass_ws_client: ClientSessionGenerator,
     mock_entry: MockConfigEntry,
@@ -138,7 +127,6 @@ async def test_child_activity_lists_its_own_events(
 
 async def test_added_node_is_listed(
     recorder_mock: Recorder,
-    enable_custom_integrations: None,
     hass: HomeAssistant,
     hass_ws_client: ClientSessionGenerator,
     mock_entry: MockConfigEntry,
@@ -157,7 +145,6 @@ async def test_added_node_is_listed(
 
 async def test_rebooting_node_keeps_its_device_and_its_activity(
     recorder_mock: Recorder,
-    enable_custom_integrations: None,
     hass: HomeAssistant,
     hass_ws_client: ClientSessionGenerator,
     mock_entry: MockConfigEntry,
@@ -193,7 +180,6 @@ async def test_rebooting_node_keeps_its_device_and_its_activity(
 
 async def test_hub_restart_is_logged_when_the_hub_returns(
     recorder_mock: Recorder,
-    enable_custom_integrations: None,
     hass: HomeAssistant,
     hass_ws_client: ClientSessionGenerator,
     mock_entry: MockConfigEntry,
@@ -217,7 +203,6 @@ async def test_hub_restart_is_logged_when_the_hub_returns(
 @pytest.mark.parametrize("serial", [PRIMARY_SERIAL, CHILD_SERIAL])
 async def test_reboot_request_is_audited(
     recorder_mock: Recorder,
-    enable_custom_integrations: None,
     hass: HomeAssistant,
     hass_ws_client: ClientSessionGenerator,
     mock_entry: MockConfigEntry,
@@ -374,14 +359,12 @@ def test_describe_cleans_hostile_router_text() -> None:
 
 async def test_event_context_user_is_kept_on_reboot_request(
     recorder_mock: Recorder,
-    enable_custom_integrations: None,
     hass: HomeAssistant,
     mock_entry: MockConfigEntry,
 ) -> None:
     """The audit event carries the caller's context so the user is attributable."""
     coordinator = await _setup(hass, mock_entry)
-    seen: list[Any] = []
-    hass.bus.async_listen(EVENT_BUS_NAME, seen.append)
+    seen = async_capture_events(hass, EVENT_BUS_NAME)
     context = Context(user_id="abc")
     await coordinator.async_reboot_node(CHILD_SERIAL, context)
     await hass.async_block_till_done()

@@ -4,6 +4,24 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [4.1.1] - 2026-12-23
+
+### Added
+
+- A test that the pinned `pytest-homeassistant`, the installed plugin and the installed Home Assistant have the same version
+
+### Changed
+
+- The integration behaves as in 4.1.0; this version changes only the tests, their tooling and the documentation
+- Test tooling is pinned to `pytest-homeassistant` 2026.12.2 (Home Assistant 2026.12.2)
+- Tests capture bus events with the plugin's `async_capture_events`, and diagnostics tests download the file through Home Assistant's diagnostics endpoint with `get_diagnostics_for_config_entry`
+- The README describes the test plugin and how to install the test requirements
+- Changed the version to 4.1.1 in `manifest.json` and `pyproject.toml`
+
+### Removed
+
+- The `enable_custom_integrations` wrapper fixtures, because the plugin enables custom integrations by default
+
 ## [4.1.0] - 2026-12-22
 
 ### Added
@@ -498,7 +516,8 @@ First stable release.
 - `reboot_node` and `refresh_now` actions, redacted diagnostics, repair issue for locked admin accounts.
 - Emulated JNAP router test harness (router mode, bridge mode, self-signed HTTPS, failure modes).
 
-[Unreleased]: https://github.com/nt-home/ha-linksys-routers/compare/v4.1.0...HEAD
+[Unreleased]: https://github.com/nt-home/ha-linksys-routers/compare/v4.1.1...HEAD
+[4.1.1]: https://github.com/nt-home/ha-linksys-routers/compare/v4.1.0...v4.1.1
 [4.1.0]: https://github.com/nt-home/ha-linksys-routers/compare/v4.0.0...v4.1.0
 [4.0.0]: https://github.com/nt-home/ha-linksys-routers/compare/v3.2.0...v4.0.0
 [3.2.0]: https://github.com/nt-home/ha-linksys-routers/compare/v3.1.3...v3.2.0

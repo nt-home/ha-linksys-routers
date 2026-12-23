@@ -9,9 +9,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 from homeassistant.components.update import UpdateEntityFeature
-from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, Unauthorized
 from homeassistant.helpers import device_registry as dr
+from pytest_homeassistant.common import async_capture_events
 
 from custom_components.ha_linksys_routers.application.events import (
     EventDetector,
@@ -35,17 +36,6 @@ if TYPE_CHECKING:
     from custom_components.ha_linksys_routers.coordinator import LinksysCoordinator
 
 OFFER = {"deviceUUID": "node-2", "availableUpdate": {"firmwareVersion": "1.1.8.999999"}}
-
-
-def _capture(hass: HomeAssistant) -> list[Event]:
-    events: list[Event] = []
-
-    @callback
-    def _record(event: Event) -> None:
-        events.append(event)
-
-    hass.bus.async_listen(EVENT_BUS_NAME, _record)
-    return events
 
 
 async def _setup(
@@ -111,7 +101,7 @@ async def test_action_installs_and_reports_progress(
     hass: HomeAssistant, mock_entry: MockConfigEntry, emulator: Emulator
 ) -> None:
     """The action installs once, shows progress, and a second call is refused."""
-    events = _capture(hass)
+    events = async_capture_events(hass, EVENT_BUS_NAME)
     coordinator = await _setup(hass, mock_entry)
     await _offer(hass, coordinator, emulator)
     assert hass.states.get("update.bedroom_firmware").state == "on"
@@ -141,7 +131,7 @@ async def test_action_wait_returns_when_done_and_ready(
     hass: HomeAssistant, mock_entry: MockConfigEntry, emulator: Emulator
 ) -> None:
     """With waiting, the action ends only after the new version runs, then events."""
-    events = _capture(hass)
+    events = async_capture_events(hass, EVENT_BUS_NAME)
     coordinator = await _setup(hass, mock_entry)
     await _offer(hass, coordinator, emulator)
     task = hass.async_create_background_task(

@@ -73,8 +73,8 @@ This section defines what is implemented and what must exist before implementati
 | -------------------- | ----------------------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------- |
 | Python               | 3.14 with patch 3.14.2 or newer                       | `python3.14 --version`                                              | `Python 3.14.` followed by a patch of 2 or higher |
 | uv                   | Any current release, verified with 0.12.3             | `uv --version`                                                      | `uv ` followed by a version number                |
-| Home Assistant Core  | 2026.12.0 pulled in by the test plugin                | `python -c "import homeassistant.const as c; print(c.__version__)"` | `2026.12.0`                                       |
-| pytest-homeassistant | 2026.12.0, always equal to the Home Assistant version | `pip show pytest-homeassistant`                                     | `Version: 2026.12.0`                              |
+| Home Assistant Core  | 2026.12.2 pulled in by the test plugin                | `python -c "import homeassistant.const as c; print(c.__version__)"` | `2026.12.2`                                       |
+| pytest-homeassistant | 2026.12.2, always equal to the Home Assistant version | `pip show pytest-homeassistant`                                     | `Version: 2026.12.2`                              |
 | pytest               | 9.2.0 as pinned by pytest-homeassistant               | `pytest --version`                                                  | `pytest 9.2.0`                                    |
 | Ruff                 | 0.17.6                                                | `ruff --version`                                                    | `ruff 0.17.6`                                     |
 | mypy                 | 2.4.1                                                 | `mypy --version`                                                    | `mypy 2.4.1` followed by a build note             |
@@ -83,9 +83,9 @@ This section defines what is implemented and what must exist before implementati
 | pip-audit            | 2.10.1                                                | `pip-audit --version`                                               | `pip-audit 2.10.1`                                |
 | cyclonedx-bom        | 9.0.2                                                 | `cyclonedx-py --version`                                            | `9.0.2`                                           |
 
-> Assumption: pytest-homeassistant 2026.12.0 pins pytest 9.2.0, which matches the coding instructions, so OPEN-01 is closed as of 2026-12-14.
+> Assumption: pytest-homeassistant 2026.12.2 pins pytest 9.2.0, which matches the coding instructions, so OPEN-01 is closed as of 2026-12-23.
 
-> Assumption: Home Assistant 2026.12.2 and the 2026.12.1 plugin exist on PyPI, but they are newer than the 7-day release-age cutoff of the maintainer's package manager configuration (`exclude-newer = "7d"`), so tests run against 2026.12.0 and the pin moves to the next release older than 7 days (OPEN-10, RISK-05).
+> Assumption: pytest-homeassistant 2026.12.3 exists on PyPI, but it is newer than the 7-day release-age cutoff of the maintainer's package manager configuration (`exclude-newer = "7d"`), so tests run against 2026.12.2 and the pin moves to the next release older than 7 days (OPEN-10, RISK-05).
 
 > Assumption: A machine with 4 GB of free memory and 2 GB of free disk space is enough for the development environment, because the verified environment used 742 MB of disk.
 
@@ -105,7 +105,7 @@ uv venv --python 3.14 .venv
 
 ```bash
 cat > requirements_test.txt <<'EOF'
-pytest-homeassistant==2026.12.0
+pytest-homeassistant==2026.12.2
 pytest-cov==7.1.0
 ruff==0.17.6
 mypy==2.4.1
