@@ -10,6 +10,7 @@ import pytest
 from custom_components.ha_linksys_routers.domain.models import (
     NetworkMode,
     NodeRole,
+    RadioChannel,
 )
 from custom_components.ha_linksys_routers.infrastructure import mapper
 from tests.emulator.server import client_device, node_device, three_node_mesh
@@ -627,6 +628,46 @@ def test_channel_scan_flag() -> None:
             bad if isinstance(bad, bool) else None
         )
     assert mapper.map_channel_scan({}) is None
+
+
+def _channels(*radios: dict[str, Any]) -> tuple[RadioChannel, ...]:
+    entry = {"deviceID": "n", "channels": list(radios)}
+    return mapper.map_selected_channels({"selectedChannels": [entry]})["n"]
+
+
+def test_selected_channels_per_radio() -> None:
+    """Channels are keyed by node; a second radio of a band gets its own index."""
+    assert _channels(
+        {"band": "2.4GHz", "channel": 11},
+        {"band": "5GHz", "channel": 44},
+        {"band": "5GHz", "channel": 149},
+    ) == (
+        RadioChannel("2.4GHz", 11),
+        RadioChannel("5GHz", 44),
+        RadioChannel("5GHz", 149, 2),
+    )
+
+
+def test_radio_without_a_channel_does_not_shift_the_next() -> None:
+    """A first radio on channel 0 (automatic) keeps its place in the order."""
+    assert _channels(
+        {"band": "5GHz", "channel": 0}, {"band": "5GHz", "channel": 149}
+    ) == (RadioChannel("5GHz", 149, 2),)
+
+
+@pytest.mark.parametrize("bad", [*HOSTILE, 0, -1, 234, 11.5, float("nan"), 10**400])
+def test_selected_channels_hostile(bad: Any) -> None:
+    """Bad lists, nodes, bands and numbers never become a channel."""
+    assert mapper.map_selected_channels({"selectedChannels": bad}) == {}
+    assert mapper.map_selected_channels({"selectedChannels": [bad]}) == {}
+    assert _channels({"band": bad, "channel": 11}) == ()
+    expected = (RadioChannel("5GHz", 1),) if bad == 1 and bad is not True else ()
+    assert _channels({"band": "5GHz", "channel": bad}) == expected
+
+
+def test_selected_channels_are_capped() -> None:
+    """An endless radio list is cut off."""
+    assert len(_channels(*[{"band": "5GHz", "channel": 36}] * 500)) == 8
 
 
 def test_speed_test_none_when_nothing_usable() -> None:

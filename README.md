@@ -1,6 +1,6 @@
 # HA Linksys Routers
 
-![Language](https://img.shields.io/badge/language-Python-blue) ![Version](https://img.shields.io/badge/version-4.1.2-informational) ![License](https://img.shields.io/badge/license-MIT-green) ![Build](https://img.shields.io/github/actions/workflow/status/nt-home/ha-linksys-routers/ci.yml)
+![Language](https://img.shields.io/badge/language-Python-blue) ![Version](https://img.shields.io/badge/version-4.2.0-informational) ![License](https://img.shields.io/badge/license-MIT-green) ![Build](https://img.shields.io/github/actions/workflow/status/nt-home/ha-linksys-routers/ci.yml)
 
 Local control of Linksys routers over the JNAP HTTP API: the Velop MX-series mesh (built for the MX2000 / Atlas 6, compatible with other MX models) and, from 3.0.0, the MAX-STREAM MR-series (verified on the MR7350 AX1800). No cloud. Not affiliated with Linksys.
 
@@ -33,7 +33,9 @@ Local control of Linksys routers over the JNAP HTTP API: the Velop MX-series mes
 - Reconfigure, re-authenticate and tune options: node names, areas, included nodes, refresh intervals, client join and leave events, presence tracking. The **Linksys options** form lists the **Mesh nodes** card first, then **Refresh**, then **Clients**.
 - Per-node **Network clients** count, refreshed on the **Status refresh** interval from the **Linksys options**. In router mode it counts every client once, on the node it is connected to. In bridge mode the router does not say which node a wired client uses, so it counts only the Wi-Fi clients of each node (read from the router's per-node wireless connections).
 - Optional **client joined / client left** events for each mesh node, for use in automations (off by default).
-- **Find channels** button: starts the router's own Channel Finder (automatic channel selection) over JNAP, the same action the Linksys app uses. The scan can briefly interrupt Wi-Fi and took about 5 to 6 minutes on an MX2000, so start it when that is acceptable.
+- **Find channels** button: starts the router's own Channel Finder (automatic channel selection) over JNAP, the same action the Linksys app uses. The scan can briefly interrupt Wi-Fi and took about 5 to 6 minutes on an MX2000, so start it when that is acceptable. In automations use the `find_channels` action, which can wait for the result.
+- **Mesh channel** diagnostic sensors on every node: the Wi-Fi channel number each radio uses, for example 11 on 2.4 GHz and 44 on 5 GHz. They come from an answer the integration already reads, so they add no request. A node with two radios on one band has a second sensor, **Mesh channel 5 GHz (2)**. During a scan the last channel is kept.
+- `find_channels` action option **Wait for new channels** (with **Timeout**): the router searches for the best channels and switches to them, and the action finishes only once every online node reports its channels again. The next step then runs; at the timeout the action fails and the automation stops. The `channels_selected` event marks the same moment.
 - **Check speed** button: runs the router's built-in internet speed check (the app's **Speed Check**) and shows the finished result as diagnostic sensors.
 - Channel scan and speed check start and finish events for automations, including runs started from the Linksys app. While one runs, the status refresh speeds up to 5 s so its end is seen quickly. If the router stops answering while it works, Home Assistant keeps the last data for up to 5 minutes instead of marking entities unavailable.
 - Each node shows **IPv4** and **IPv6** address sensors (the IPv6 one only when the router reports an address) and a **Mesh parent node** sensor. The router leaves the parent empty for mesh nodes, so the parent is worked out from the backhaul uplink address, falling back to the primary node.
@@ -60,7 +62,7 @@ Local control of Linksys routers over the JNAP HTTP API: the Velop MX-series mes
 
 | Platform         | Entities                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sensor`         | Availability (every node), Internet status, WAN IP address (disabled), mesh operating mode, firmware version, mesh nodes, network clients (router mode); per node: network clients (Wi-Fi only in bridge mode), IPv4 and IPv6 address, mesh backhaul type/speed, signal (disabled), mesh parent node; mesh CPU and memory load (disabled); hub diagnostics: online since, speed check bandwidth download, bandwidth upload, ping, last run and result (disabled); hub diagnostics from MR-series and other routers that advertise them: WAN port link, LAN port link (one per port) |
+| `sensor`         | Availability (every node), Internet status, WAN IP address (disabled), mesh operating mode, firmware version, mesh nodes, network clients (router mode); per node: Wi-Fi channel of each radio (when the router reports it), network clients (Wi-Fi only in bridge mode), IPv4 and IPv6 address, mesh backhaul type/speed, signal (disabled), mesh parent node; mesh CPU and memory load (disabled); hub diagnostics: online since, speed check bandwidth download, bandwidth upload, ping, last run and result (disabled); hub diagnostics from MR-series and other routers that advertise them: WAN port link, LAN port link (one per port) |
 | `binary_sensor`  | Internet (hub), connectivity (each child node); hub diagnostics: mesh channel scan running, speed check running; hub diagnostics when reported: guest Wi-Fi, UPnP |
 | `switch`         | UPnP and DFS channels (hub, configuration; only when the router reports them) |
 | `button`         | Reboot (hub and each child node); Check for firmware update, Install firmware update, Find channels and Check speed (hub)                                                                                                                                                                                                                                                                                                                                                                                            |
@@ -105,9 +107,11 @@ Add the integration from **Settings → Devices & services**. Configuration file
 
 ## API Reference
 
-Home Assistant actions, all for Home Assistant administrators only: `ha_linksys_routers.reboot_node` (device target), `ha_linksys_routers.check_firmware` (any device of the router; the router is asked once), `ha_linksys_routers.refresh_now` and `ha_linksys_routers.rotate_secret_key` (replaces the encryption key and re-encrypts the stored passwords).
+Home Assistant actions, all for Home Assistant administrators only: `ha_linksys_routers.reboot_node` (device target), `ha_linksys_routers.find_channels` (any device of the router; the router is asked once), `ha_linksys_routers.check_firmware` (any device of the router; the router is asked once), `ha_linksys_routers.refresh_now` and `ha_linksys_routers.rotate_secret_key` (replaces the encryption key and re-encrypts the stored passwords).
 
 `reboot_node` fields: `device_id` (one or more nodes), `wait_for_online` (default off) and `timeout` (seconds, 30 to 1800, default 300; used only with `wait_for_online`). With `wait_for_online` the call fails with an error when a node is not back before the timeout.
+
+`find_channels` fields: `device_id` (any device of one or more routers), `wait_for_channels` (default off) and `timeout` (seconds, 60 to 3600, default 900; used only with `wait_for_channels`). With `wait_for_channels` the call fails with an error when the new channels are not in use before the timeout. It also fails when the router is already scanning.
 
 `update_firmware` fields: `device_id` (any device of the router), `wait_for_online` (default off, shown as **Wait for completion**) and `timeout` (seconds, 60 to 3600, default 1200). It fails unless **Allow firmware installs** is on, when no update is offered, or when an install already runs. With `wait_for_online` it finishes only once every node is up to date and back online. While an install runs, the refresh runs every 5 s.
 
@@ -140,6 +144,30 @@ Both restart a node through the same command, with the same 60 s repeat guard an
 - **Press button** on the node's **Reboot** entity for a dashboard button or a single node you pick by entity. It returns as soon as the router accepts the command and cannot wait. Like the action, it works only for administrators.
 
 Rebooting the primary node restarts the whole mesh.
+
+### Find the best channels and continue when they are in use
+
+```yaml
+automation:
+  - alias: Weekly Linksys channel search
+    triggers:
+      - trigger: time
+        at: "04:00:00"
+    conditions:
+      - condition: time
+        weekday: [sun]
+    actions:
+      - action: ha_linksys_routers.find_channels
+        data:
+          device_id: 0123456789abcdef0123456789abcdef
+          wait_for_channels: true
+          timeout: 900
+      - action: notify.notify
+        data:
+          message: The Linksys nodes use their best channels
+```
+
+Without `wait_for_channels` the next step runs as soon as the router accepts the search. With it, a timeout stops the automation; add `continue_on_error: true` to continue anyway.
 
 ### Reboot at a set time and notify when the nodes are back
 
@@ -183,9 +211,10 @@ The same **Network events** entity and bus event also fire the router activity e
 
 | Event type               | When                                                   | Extra fields                                 |
 | ------------------------ | ------------------------------------------------------ | -------------------------------------------- |
-| `channel_scan_requested` | A scan was requested from the button                   | none                                         |
+| `channel_scan_requested` | A scan was requested from the button or the `find_channels` action | none |
 | `channel_scan_started`   | Channel Finder starts (from Home Assistant or the app) | none                                         |
 | `channel_scan_completed` | Channel Finder finishes                                | none                                         |
+| `channels_selected` | After a scan, every online node reports its channels again and they are the same on two refreshes in a row; also when the router kept the old channels | `detail` (channels per node, for example `Office 11, 44; Bedroom 6, 36`), `previous_channels` (same form) and `changed` (`true` or `false`); left out when the router reports no channels |
 | `speed_test_requested`   | A speed check was requested from the button            | none                                         |
 | `speed_test_started`     | A speed check starts                                   | none                                         |
 | `speed_test_completed`   | A speed check finishes with a result                   | `download_mbps`, `upload_mbps`, `latency_ms` |

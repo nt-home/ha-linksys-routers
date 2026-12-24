@@ -14,10 +14,15 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
     from datetime import datetime
 
-    from ..domain.models import HubSnapshot, SpeedTestResult
+    from ..domain.models import HubSnapshot, RadioChannel, SpeedTestResult
+
+    type _Channels = dict[str, tuple[RadioChannel, ...]]
 
 DEBOUNCE_REFRESHES = 2
 ABSENT_LIMIT = 3
+# A requested channel scan that is never seen running (the router did not
+# answer meanwhile, or it was very quick) counts as over after this long.
+SCAN_UNSEEN_SECONDS = 120.0
 # A node that reboots leaves the device list for minutes. It is only removed
 # from Home Assistant (which drops its Activity history) after being gone this
 # long, however fast the refreshes run.
@@ -54,6 +59,7 @@ class EventType(StrEnum):
     CHANNEL_SCAN_REQUESTED = "channel_scan_requested"
     CHANNEL_SCAN_STARTED = "channel_scan_started"
     CHANNEL_SCAN_COMPLETED = "channel_scan_completed"
+    CHANNELS_SELECTED = "channels_selected"
     SPEED_TEST_REQUESTED = "speed_test_requested"
     SPEED_TEST_STARTED = "speed_test_started"
     SPEED_TEST_COMPLETED = "speed_test_completed"
@@ -187,6 +193,12 @@ class EventDetector:
         self._pending: dict[str, bool] = {}
         self._uplink: dict[str, _Debounced[tuple[str | None, str | None]]] = {}
         self._scan_running: bool | None = None
+        # Channels per node serial: as last read while idle, as they were before
+        # the scan being followed (None: no scan), and as last read after it.
+        self._channels: _Channels = {}
+        self._channels_before: _Channels | None = None
+        self._channels_after: _Channels | None = None
+        self._scan_requested_at: float | None = None
         self._speed_running: bool | None = None
         self._speed_id: int | None = None
         # Refreshes left for the result of a finished speed check to appear.
@@ -206,6 +218,7 @@ class EventDetector:
         self._installed_events(snapshot, events)
         self._uplink_events(snapshot, events)
         self._activity_events(snapshot, events)
+        self._channel_events(snapshot, events)
         if self._track_clients:
             self._client_events(snapshot, events)
         self._baseline = True
@@ -504,6 +517,54 @@ class EventDetector:
             return
         self._speed_without_result(ended, speed.running, events)
 
+    def expect_channel_scan(self) -> None:
+        """Follow a scan the router has just accepted, even if it is never seen."""
+        if self._scan_running:
+            return
+        self._scan_requested_at = self._clock()
+        self._channels_before = self._channels
+        self._channels_after = None
+
+    def _channel_events(
+        self, snapshot: HubSnapshot, events: list[LinksysEvent]
+    ) -> None:
+        """Emit ``channels_selected`` once a scan is over and its channels are in use.
+
+        The router applies the channels it finds by itself. They count as in use
+        when every online node reports as many radios as before the scan, with
+        the same channels on two refreshes in a row.
+        """
+        scanning = snapshot.channel_scan_running
+        if scanning is None:
+            return
+        if scanning:
+            self._scan_requested_at = None
+            self._channels_after = None
+            if self._channels_before is None:
+                self._channels_before = self._channels
+            return
+        current = {n.serial: n.channels for n in snapshot.nodes if n.channels}
+        before = self._channels_before
+        if before is None:
+            self._channels = current
+            return
+        if self._scan_requested_at is not None:
+            if self._clock() - self._scan_requested_at < SCAN_UNSEEN_SECONDS:
+                return
+            self._scan_requested_at = None
+        reported = all(
+            len(n.channels) >= len(before.get(n.serial, ()))
+            for n in snapshot.nodes
+            if n.online
+        )
+        if not reported or current != self._channels_after:
+            self._channels_after = current
+            return
+        self._channels = current
+        self._channels_before = None
+        self._channels_after = None
+        events.append(_channels_selected(snapshot, before, current))
+
     def _speed_without_result(
         self, ended: bool, running: bool, events: list[LinksysEvent]
     ) -> None:
@@ -579,6 +640,32 @@ class EventDetector:
                         client_mac=mac,
                     )
                 )
+
+
+def _channel_text(snapshot: HubSnapshot, channels: _Channels) -> str:
+    """Return the channels per node, for example ``Office 11, 44; Den 6, 36``."""
+    return "; ".join(
+        f"{n.name} {', '.join(str(radio.channel) for radio in channels[n.serial])}"
+        for n in snapshot.nodes
+        if n.serial in channels
+    )
+
+
+def _channels_selected(
+    snapshot: HubSnapshot, before: _Channels, current: _Channels
+) -> LinksysEvent:
+    data: dict[str, float | int | str] = {}
+    if before:
+        # Only nodes read both times: one that left or joined is no change.
+        data["changed"] = any(
+            before[serial] != current[serial] for serial in before.keys() & current
+        )
+        data["previous_channels"] = _channel_text(snapshot, before)
+    return LinksysEvent(
+        EventType.CHANNELS_SELECTED,
+        detail=_channel_text(snapshot, current) or None,
+        data=data,
+    )
 
 
 def _speed_finished(result: SpeedTestResult) -> LinksysEvent:

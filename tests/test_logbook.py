@@ -286,6 +286,11 @@ async def test_reboot_request_is_audited(
         ),
         ({"type": "channel_scan_started"}, "Linksys Routers Channel scan started"),
         (
+            {"type": "channels_selected", "detail": "Den 11, 44"},
+            "Linksys Routers Best channels selected: Den 11, 44",
+        ),
+        ({"type": "channels_selected"}, "Linksys Routers Best channels selected"),
+        (
             {"type": "firmware_update_requested"},
             "Linksys Routers Firmware update requested",
         ),

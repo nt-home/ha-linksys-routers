@@ -90,6 +90,23 @@ class Backhaul:
     parent_ip: str | None
 
 
+# Wi-Fi bands as the router names them.
+WIFI_BANDS = ("2.4GHz", "5GHz", "6GHz")
+
+
+@dataclass(frozen=True, slots=True)
+class RadioChannel:
+    """The channel one radio of a node uses.
+
+    ``index`` tells radios of the same band apart (1 for the first), since some
+    nodes have two 5 GHz radios.
+    """
+
+    band: str
+    channel: int
+    index: int = 1
+
+
 @dataclass(frozen=True, slots=True)
 class Node:
     """One mesh node (primary or child)."""
@@ -109,6 +126,8 @@ class Node:
     location: str | None = None
     client_count: int | None = None
     backhaul: Backhaul | None = None
+    # Empty while the router does not report the channels of this node.
+    channels: tuple[RadioChannel, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

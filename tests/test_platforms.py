@@ -1036,6 +1036,7 @@ async def test_diagnostics_include_speed_summary(
     await _setup(hass, mock_entry)
     data = await get_diagnostics_for_config_entry(hass, hass_client, mock_entry)
     assert data["channel_scan_running"] is False
+    assert [n["channels"] for n in data["nodes"]] == [[13, 40], [13, 44], [2, 36]]
     assert data["speed_test"] == {
         "running": False,
         "last_exit_code": "Success",

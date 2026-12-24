@@ -98,6 +98,9 @@
       },
       "firmware_checked": {
         "default": "mdi:clock-check-outline"
+      },
+      "wifi_channel": {
+        "default": "mdi:access-point"
       }
     },
     "event": {
@@ -146,6 +149,9 @@
     },
     "check_firmware": {
       "service": "mdi:cloud-search-outline"
+    },
+    "find_channels": {
+      "service": "mdi:wifi-sync"
     }
   }
 }

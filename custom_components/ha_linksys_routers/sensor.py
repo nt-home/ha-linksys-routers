@@ -19,8 +19,10 @@ from homeassistant.const import (
     UnitOfDataRate,
     UnitOfTime,
 )
+from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er
 
+from .application.events import EventType
 from .const import DOMAIN
 from .domain.models import LINK_OTHER, LINK_STATES, NetworkMode, NodeRole
 from .entity import LinksysEntity, async_add_node_entities
@@ -34,6 +36,7 @@ if TYPE_CHECKING:
     from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
     from homeassistant.helpers.typing import StateType
 
+    from .application.events import LinksysEvent
     from .coordinator import LinksysConfigEntry, LinksysCoordinator
     from .domain.models import HubSnapshot, Node
 
@@ -411,6 +414,81 @@ class LinksysPortSensor(LinksysEntity, SensorEntity):
         return ports.lan[index] if index < len(ports.lan) else None
 
 
+class LinksysChannelSensor(LinksysEntity, SensorEntity):
+    """The Wi-Fi channel number one radio of a node uses, for example 11 or 44.
+
+    It has no state class: an average of channel numbers means nothing.
+    """
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(
+        self, coordinator: LinksysCoordinator, serial: str, band: str, index: int
+    ) -> None:
+        """Create the sensor for radio number ``index`` (1-based) of ``band``."""
+        suffix = "" if index == 1 else f"_{index}"
+        key = f"wifi_channel_{band.lower().replace('.', '_')}{suffix}"
+        super().__init__(coordinator, serial, key)
+        self._band = band
+        self._index = index
+        label = band.replace("GHz", " GHz")
+        self._attr_translation_key = "wifi_channel"
+        self._attr_translation_placeholders = {
+            "radio": label if index == 1 else f"{label} ({index})"
+        }
+
+    @property
+    def native_value(self) -> int | None:
+        """Return the channel, or None when the router does not report it."""
+        node = self.node
+        if node is None:
+            return None
+        return next(
+            (
+                radio.channel
+                for radio in node.channels
+                if (radio.band, radio.index) == (self._band, self._index)
+            ),
+            None,
+        )
+
+
+@callback
+def _async_add_channel_sensors(
+    entry: LinksysConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
+) -> None:
+    """Create a channel sensor for each radio, once the router reports it.
+
+    A router that is scanning, or a node that is still starting, reports its
+    channels later than the node itself, so radios are followed one by one.
+    """
+    coordinator = entry.runtime_data
+    known: set[tuple[str, str, int]] = set()
+
+    @callback
+    def _add_new() -> None:
+        new = [
+            key
+            for node in coordinator.data.nodes
+            for radio in node.channels
+            if (key := (node.serial, radio.band, radio.index)) not in known
+        ]
+        if new:
+            known.update(new)
+            async_add_entities([LinksysChannelSensor(coordinator, *k) for k in new])
+
+    @callback
+    def _forget(event: LinksysEvent) -> None:
+        if event.type is EventType.NODE_REMOVED:
+            known.difference_update(
+                [key for key in known if key[0] == event.node_serial]
+            )
+
+    _add_new()
+    entry.async_on_unload(coordinator.async_add_listener(_add_new))
+    entry.async_on_unload(coordinator.async_subscribe_events(_forget))
+
+
 def _port_sensors(coordinator: LinksysCoordinator, node: Node) -> list[Entity]:
     ports = coordinator.data.ports
     if ports is None:
@@ -461,3 +539,4 @@ async def async_setup_entry(
 ) -> None:
     """Set up sensors for every node."""
     async_add_node_entities(entry, async_add_entities, _factory)
+    _async_add_channel_sensors(entry, async_add_entities)

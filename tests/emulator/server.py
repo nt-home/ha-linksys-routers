@@ -66,6 +66,19 @@ def client_device(
     }
 
 
+def selected_channels(
+    device_id: str, low: int, high: int, *, high_radio: str = "RADIO_5GHz"
+) -> dict[str, Any]:
+    """Build a GetSelectedChannels node entry (shape from a live capture)."""
+    return {
+        "deviceID": device_id,
+        "channels": [
+            {"radioID": "RADIO_2.4GHz", "band": "2.4GHz", "channel": low},
+            {"radioID": high_radio, "band": "5GHz", "channel": high},
+        ],
+    }
+
+
 PUBLIC_ACTIONS = frozenset(
     {"core/GetDeviceInfo", "nodes/smartmode/GetDeviceMode", "router/GetWANStatus"}
 )
@@ -103,6 +116,14 @@ class Emulator:
     scan_running: bool = False
     scan_starts: int = 0
     scan_start_result: str = "OK"
+    # Channels per node; the list is left out of the answer during a scan.
+    channels: list[dict[str, Any]] = field(
+        default_factory=lambda: [
+            selected_channels("node-1", 13, 40),
+            selected_channels("node-2", 13, 44),
+            selected_channels("node-3", 2, 36),
+        ]
+    )
     speed_results: list[dict[str, Any]] = field(default_factory=list)
     speed_running: bool = False
     speed_starts: int = 0
@@ -331,7 +352,10 @@ class Emulator:
         return {"result": "OK", "output": {}}
 
     def _a_nodes_setup_GetSelectedChannels(self) -> dict[str, Any]:
-        return {"result": "OK", "output": {"isRunning": self.scan_running}}
+        output: dict[str, Any] = {"isRunning": self.scan_running}
+        if not self.scan_running:
+            output["selectedChannels"] = self.channels
+        return {"result": "OK", "output": output}
 
     def _a_nodes_setup_StartAutoChannelSelection(self) -> dict[str, Any]:
         if self.scan_start_result != "OK":
@@ -340,9 +364,11 @@ class Emulator:
         self.scan_running = True
         return {"result": "OK", "output": {}}
 
-    def finish_scan(self) -> None:
-        """End the running channel scan."""
+    def finish_scan(self, channels: list[dict[str, Any]] | None = None) -> None:
+        """End the running channel scan, on new channels when given."""
         self.scan_running = False
+        if channels is not None:
+            self.channels = channels
 
     def _pending_speed(self) -> dict[str, Any]:
         return {
@@ -493,6 +519,8 @@ def mr7350(*, bridge: bool = True) -> Emulator:
         ],
     )
     emu.backhaul = []
+    # The MR7350 names its only 5 GHz radio as if it were a second one.
+    emu.channels = [selected_channels(MR_DEVICE_ID, 10, 161, high_radio="RADIO_5GHz_2")]
     emu.wireless = [
         {
             "deviceID": MR_DEVICE_ID,

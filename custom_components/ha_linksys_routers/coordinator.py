@@ -68,6 +68,7 @@ from .domain.errors import (
     UnknownActionError,
 )
 from .domain.models import (
+    FastSnapshot,
     HubIdentity,
     HubSnapshot,
     NetworkMode,
@@ -257,7 +258,7 @@ class LinksysCoordinator(DataUpdateCoordinator[HubSnapshot]):
         snapshot = HubSnapshot(
             identity=self.identity,
             wan=fast.wan,
-            nodes=self._filter_nodes(fast.nodes),
+            nodes=self._filter_nodes(self._with_known_channels(fast)),
             clients=clients,
             firmware=slow.firmware or {},
             stats=slow.stats,
@@ -310,6 +311,21 @@ class LinksysCoordinator(DataUpdateCoordinator[HubSnapshot]):
             self._slow_at = now
         return self._slow
 
+    def _with_known_channels(self, fast: FastSnapshot) -> tuple[Node, ...]:
+        """Keep the last channels of a node while a scan hides them.
+
+        During a scan the router may leave out channels it is still choosing.
+        """
+        if not fast.channel_scan_running or self.data is None:
+            return fast.nodes
+        known = self.data.node_by_serial
+        return tuple(
+            replace(n, channels=known[n.serial].channels)
+            if not n.channels and n.serial in known
+            else n
+            for n in fast.nodes
+        )
+
     def _filter_nodes(self, nodes: tuple[Node, ...]) -> tuple[Node, ...]:
         included = self.config_entry.options.get(OPT_INCLUDED_CHILDREN)
         if included is None:
@@ -330,6 +346,11 @@ class LinksysCoordinator(DataUpdateCoordinator[HubSnapshot]):
             # Only a scan or speed check makes the hub stop answering for a
             # while; any other silence is an outage and is reported as one.
             self._tolerate_until = time.monotonic() + ACTIVE_TOLERANCE_SECONDS
+        if snapshot.channel_scan_running:
+            # Keep looking quickly after the scan, until its channels are read.
+            self._active_until = max(
+                self._active_until, time.monotonic() + ACTIVE_GRACE_SECONDS
+            )
         busy = scanning
         if now_installing := time.monotonic() < self._firmware_until:
             if not self._firmware_in_flight(snapshot):
@@ -615,8 +636,18 @@ class LinksysCoordinator(DataUpdateCoordinator[HubSnapshot]):
                 )
         self._waiters.clear()
 
-    async def async_start_channel_scan(self, context: Context | None = None) -> None:
-        """Start Channel Finder unless the hub is already scanning."""
+    async def async_start_channel_scan(
+        self,
+        context: Context | None = None,
+        *,
+        wait_timeout: float | None = None,
+    ) -> None:
+        """Start Channel Finder unless the hub is already scanning.
+
+        The router finds the best channels and switches to them. With
+        ``wait_timeout`` the call returns only once the ``channels_selected``
+        event reports that the channels are in use.
+        """
         if self.data.channel_scan_running is None:
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="not_supported"
@@ -632,6 +663,34 @@ class LinksysCoordinator(DataUpdateCoordinator[HubSnapshot]):
             requested=LinksysEvent(EventType.CHANNEL_SCAN_REQUESTED),
             tolerate_silence=True,
         )
+        self._detector.expect_channel_scan()
+        if wait_timeout is not None:
+            await self._async_wait_channels(wait_timeout)
+
+    async def _async_wait_channels(self, limit: float) -> None:
+        """Wait for the ``channels_selected`` event, or give up."""
+        done = self._new_waiter()
+
+        @callback
+        def _check(event: LinksysEvent) -> None:
+            if event.type is EventType.CHANNELS_SELECTED and not done.done():
+                done.set_result(None)
+
+        self._waiting += 1
+        self._poll_quickly()
+        unsubscribe = self.async_subscribe_events(_check)
+        try:
+            await asyncio.wait_for(done, limit)
+        except TimeoutError as exc:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="channel_wait_timeout",
+                translation_placeholders={"seconds": str(int(limit))},
+            ) from exc
+        finally:
+            unsubscribe()
+            self._waiters.discard(done)
+            self._waiting -= 1
 
     async def async_start_speed_test(self, context: Context | None = None) -> None:
         """Start a manual speed check unless one is already running."""
