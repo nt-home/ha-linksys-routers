@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import functools
 import hashlib
 import socket
@@ -59,18 +58,17 @@ async def async_fetch_fingerprint(host: str, port: int, context: ssl.SSLContext)
             _, writer = await asyncio.open_connection(host, port, ssl=context)
     except TimeoutError as exc:
         raise ConnectionTimeoutError(f"no answer within {TIMEOUT} seconds") from exc
+    # "from None": the cause names the address, and tracebacks are logged.
     except socket.gaierror as exc:
-        raise HostNotFoundError(os_error_name(exc)) from exc
+        raise HostNotFoundError(os_error_name(exc)) from None
     except (OSError, ssl.SSLError) as exc:
-        raise CannotConnectError(os_error_name(exc)) from exc
+        raise CannotConnectError(os_error_name(exc)) from None
     try:
         ssl_object = writer.get_extra_info("ssl_object")
         der = ssl_object.getpeercert(binary_form=True) if ssl_object else None
     finally:
-        writer.close()
-        # The peer may reset a connection that never carried a request.
-        with contextlib.suppress(OSError):
-            await writer.wait_closed()
+        # No request was sent, and a polite close would wait for the peer.
+        writer.transport.abort()
     if not der:
         raise CannotConnectError("the host presented no certificate")
     return fingerprint_of(der)

@@ -3,15 +3,17 @@
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import probatio
+from homeassistant.const import ATTR_DOMAIN, EVENT_CALL_SERVICE
+from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.service import async_register_admin_service
 
-from .application.audit import audit
+from .application.audit import async_audit_refusal, audit
 from .application.credentials import async_rotate_key
 from .const import (
     CHANNEL_WAIT_DEFAULT_SECONDS,
@@ -34,7 +36,9 @@ from .const import (
 from .domain.errors import SecretUnavailableError
 
 if TYPE_CHECKING:
-    from homeassistant.core import HomeAssistant, ServiceCall
+    from collections.abc import Mapping
+
+    from homeassistant.core import Event, HomeAssistant, ServiceCall
 
     from .coordinator import LinksysConfigEntry, LinksysCoordinator
 
@@ -91,27 +95,45 @@ def _loaded_coordinators(hass: HomeAssistant) -> list[LinksysCoordinator]:
 
 
 def _resolve_targets(call: ServiceCall) -> list[tuple[LinksysCoordinator, str]]:
-    """Map the selected devices to their coordinator and node serial."""
-    hass = call.hass
-    registry = dr.async_get(hass)
-    coordinators = _loaded_coordinators(hass)
+    """Map the selected devices to the coordinator that owns them and their serial.
+
+    A serial number is a claim of the router that reports it, so the device must
+    also belong to the config entry of that router. A device that matches no
+    router, or more than one, is refused.
+    """
+    registry = dr.async_get(call.hass)
+    coordinators = _loaded_coordinators(call.hass)
     targets: list[tuple[LinksysCoordinator, str]] = []
     for device_id in call.data[ATTR_DEVICE_ID]:
-        device = registry.async_get(device_id)
-        serial = next(
-            (i[1] for i in (device.identifiers if device else ()) if i[0] == DOMAIN),
-            None,
-        )
-        coordinator = next(
-            (c for c in coordinators if serial and serial in c.data.node_by_serial),
-            None,
-        )
-        if serial is None or coordinator is None:
+        matches = [
+            (coordinator, serial)
+            for coordinator in coordinators
+            for serial in coordinator.data.node_by_serial
+            if _owns_device(registry, coordinator, serial, device_id)
+        ]
+        if len(matches) != 1:
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="unknown_node"
             )
-        targets.append((coordinator, serial))
+        targets.append(matches[0])
     return targets
+
+
+def _owns_device(
+    registry: dr.DeviceRegistry,
+    coordinator: LinksysCoordinator,
+    serial: str,
+    device_id: str,
+) -> bool:
+    """Return True when ``device_id`` is this router's device for ``serial``.
+
+    Home Assistant 2026.8 split devices shared by several config entries. An
+    automation may still hold the id from before, kept as the composite id.
+    """
+    device = registry.async_get_device_by_identifier(
+        (DOMAIN, serial), coordinator.config_entry.entry_id
+    )
+    return device is not None and device_id in (device.id, device.composite_device_id)
 
 
 async def _async_reboot_node(call: ServiceCall) -> None:
@@ -197,8 +219,20 @@ async def _async_rotate_key(call: ServiceCall) -> None:
     audit("key_rotation", "success", None, user_id)
 
 
+@callback
+def _is_own_action(event_data: Mapping[str, Any]) -> bool:
+    return bool(event_data[ATTR_DOMAIN] == DOMAIN)
+
+
 def async_register_actions(hass: HomeAssistant) -> None:
-    """Register every action, all administrator only."""
+    """Register every action, all administrator only, and audit refused calls."""
+
+    async def _audit_call(event: Event) -> None:
+        # Home Assistant refuses a non-administrator before the action runs, so
+        # the refusal is recorded from the event it fires for every call.
+        await async_audit_refusal(hass, event.context.user_id)
+
+    hass.bus.async_listen(EVENT_CALL_SERVICE, _audit_call, event_filter=_is_own_action)
     async_register_admin_service(
         hass, DOMAIN, SERVICE_REBOOT_NODE, _async_reboot_node, _REBOOT_SCHEMA
     )

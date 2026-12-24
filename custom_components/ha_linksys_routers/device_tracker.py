@@ -13,11 +13,13 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import (
     DEFAULT_CONSIDER_HOME,
+    MAX_TRACKERS,
     OPT_CONSIDER_HOME,
     OPT_TRACK_ALL,
     OPT_TRACKED_CLIENTS,
 )
 from .coordinator import LinksysCoordinator
+from .entity import other_hub_of
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -136,6 +138,14 @@ class LinksysTracker(CoordinatorEntity[LinksysCoordinator], ScannerEntity):
         return attrs
 
 
+def _tracks(entry: LinksysConfigEntry, mac: str) -> bool:
+    """Return True when the options of the hub ask for a tracker of this client."""
+    options = entry.options
+    return bool(options.get(OPT_TRACK_ALL)) or mac in options.get(
+        OPT_TRACKED_CLIENTS, []
+    )
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: LinksysConfigEntry,
@@ -149,12 +159,25 @@ async def async_setup_entry(
     known: set[str] = set()
 
     @callback
+    def _tracked_elsewhere(mac: str) -> bool:
+        # Presence stays with the hub that tracks the client, or another router
+        # could report somebody as home.
+        owner = other_hub_of(hass, entry, "device_tracker", mac)
+        return owner is not None and _tracks(owner, mac)
+
+    @callback
     def _add_new() -> None:
         new = [
             c
             for c in coordinator.data.clients
-            if c.mac not in known and (track_all or c.mac in selected)
+            if c.mac not in known
+            and (c.mac in selected or track_all)
+            and not _tracked_elsewhere(c.mac)
         ]
+        # Selected clients always get a tracker; "track all" fills what is left.
+        new = sorted(new, key=lambda c: c.mac not in selected)
+        chosen = sum(c.mac in selected for c in new)
+        new = new[: max(MAX_TRACKERS - len(known), chosen)]
         if not new:
             return
         known.update(c.mac for c in new)

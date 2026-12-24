@@ -3,15 +3,26 @@
 from __future__ import annotations
 
 import json
+import logging
+from collections.abc import AsyncGenerator
 from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import attr
 import pytest
-from homeassistant.config_entries import ConfigEntryState
+from homeassistant.auth.const import GROUP_ID_ADMIN, GROUP_ID_USER
+from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_VERIFY_SSL
-from homeassistant.core import HomeAssistant
+from homeassistant.core import Context, HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.exceptions import (
+    ConfigEntryNotReady,
+    ServiceValidationError,
+    Unauthorized,
+)
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant.common import MockConfigEntry
 from pytest_homeassistant.components.diagnostics import (
     get_diagnostics_for_config_entry,
@@ -23,28 +34,50 @@ from custom_components.ha_linksys_routers.application import credentials
 from custom_components.ha_linksys_routers.application.credentials import (
     STORAGE_KEY,
     async_decrypt_password,
+    async_encrypt_connection,
     async_encrypt_password,
 )
 from custom_components.ha_linksys_routers.application.factory import create_client
 from custom_components.ha_linksys_routers.const import (
     CONF_PIN_CERTIFICATE,
     CONF_USE_SSL,
+    CONFIG_ENTRY_MINOR_VERSION,
     DOMAIN,
+    EVENT_BUS_NAME,
+    MAX_NODES,
+    OPT_TRACK_ALL,
+    OPT_TRACKED_CLIENTS,
 )
 from custom_components.ha_linksys_routers.domain.errors import (
     CannotConnectError,
     SecretUnavailableError,
 )
-from custom_components.ha_linksys_routers.infrastructure import mapper
+from custom_components.ha_linksys_routers.domain.models import (
+    ConnectionSettings,
+    NodeRole,
+)
+from custom_components.ha_linksys_routers.infrastructure import mapper, transport
 from custom_components.ha_linksys_routers.infrastructure.cipher import (
     PREFIX,
     PasswordCipher,
     generate_key,
     is_encrypted,
 )
-from tests.emulator.server import PASSWORD, PRIMARY_SERIAL, Emulator
+from tests.emulator.server import (
+    MR_SERIAL,
+    PASSWORD,
+    PRIMARY_SERIAL,
+    Emulator,
+    client_device,
+    mr7350,
+    node_device,
+    three_node_mesh,
+)
 
 pytestmark = [pytest.mark.security, pytest.mark.usefixtures("socket_enabled")]
+
+AUDIT = "custom_components.ha_linksys_routers.audit"
+CHILD_SERIAL = "12K10M22222222"
 
 
 def test_cipher_round_trip_and_tagging() -> None:
@@ -342,7 +375,7 @@ async def test_reconfigure_with_lost_key_asks_for_password(
     assert result["errors"] == {"base": "secret_unavailable"}
 
 
-PAYLOADS = sorted((Path(__file__).parent / "fixtures" / "payloads").glob("*.json"))
+PAYLOADS = sorted((Path(__file__).parent / "fixtures" / "payloads").glob("[!.]*.json"))
 
 
 def test_payload_corpus_is_present() -> None:
@@ -359,4 +392,567 @@ def test_hostile_payload_never_breaks_a_mapper(path: Path) -> None:
     """
     case = json.loads(path.read_text(encoding="utf-8"))
     map_output = getattr(mapper, case["mapper"])
-    map_output(case["output"], *case.get("extra_args", []))
+    map_output(
+        case["output"], *case.get("extra_args", []), **case.get("extra_kwargs", {})
+    )
+
+
+# router text -------------------------------------------------------------------
+
+
+def test_router_names_lose_markup_and_control_characters() -> None:
+    """A name cannot carry HTML, a Markdown link or image, or hidden characters."""
+    case = json.loads(
+        (
+            Path(__file__).parent
+            / "fixtures"
+            / "payloads"
+            / "devices__markup_and_control_names.json"
+        ).read_text(encoding="utf-8")
+    )
+    nodes, clients = mapper.map_devices(case["output"], {}, include_clients=True)
+    assert [n.name for n in nodes] == [
+        "\u2039img src=x onerror=alert(1)\u203a",
+        "!(x)(https://example.invalid/t.png)",
+        "Den # Alertgnp.exe",
+        "Loft",
+        "x",  # nothing visible is left, so the friendly name is used
+    ]
+    assert clients[0].name == "\u201d\u203a\u2039svg onload=alert(1)\u203a\u2019x\u2019"
+    for text in (*(v for n in nodes for v in (n.model, n.firmware)), clients[0].name):
+        assert text is not None
+        assert not set(text) & set('<>[]"`')
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Tom & Jerry's Room (2nd floor) - #1",
+        "Phòng khách",
+        "\U0001f468\u200d\U0001f469\u200d\U0001f467 iPad",
+        "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645",
+    ],
+)
+def test_ordinary_names_are_kept(name: str) -> None:
+    """Accents, emoji, joined letters and everyday punctuation stay as they are."""
+    nodes, _ = mapper.map_devices(
+        {"devices": [node_device("n", "S1", "Slave", name)]}, {}, include_clients=False
+    )
+    assert nodes[0].name == name
+
+
+async def test_hostile_node_name_is_harmless_everywhere(
+    hass: HomeAssistant, emulator: Emulator, mock_entry: MockConfigEntry
+) -> None:
+    """The device name and the event a dashboard shows both get the cleaned name."""
+    emulator.devices[1]["properties"] = [
+        {"name": "userDeviceName", "value": "<b>Den</b>\n[x](javascript:alert(1))"}
+    ]
+    await _load(hass, mock_entry)
+    seen: list[dict[str, Any]] = []
+    hass.bus.async_listen(EVENT_BUS_NAME, lambda event: seen.append(dict(event.data)))
+    device_id = _device_id(hass, mock_entry, CHILD_SERIAL)
+    await hass.services.async_call(
+        DOMAIN, "reboot_node", {"device_id": device_id}, blocking=True
+    )
+    await hass.async_block_till_done()
+    expected = "\u2039b\u203aDen\u2039/b\u203a (x)(javascript:alert(1))"
+    assert [e["node_name"] for e in seen if "node_name" in e] == [expected]
+    device = dr.async_get(hass).async_get(device_id)
+    assert device is not None
+    assert device.name == expected
+
+
+# refused actions ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("service", "data"),
+    [
+        ("reboot_node", {"device_id": "x"}),
+        ("update_firmware", {"device_id": "x"}),
+        ("check_firmware", {"device_id": "x"}),
+        ("find_channels", {"device_id": "x"}),
+        ("refresh_now", {}),
+        ("rotate_secret_key", {}),
+    ],
+)
+async def test_refused_actions_are_audited(
+    hass: HomeAssistant,
+    emulator: Emulator,
+    mock_entry: MockConfigEntry,
+    caplog: pytest.LogCaptureFixture,
+    service: str,
+    data: dict[str, str],
+) -> None:
+    """Every action refuses a non-administrator and leaves one audit record."""
+    caplog.set_level(logging.INFO, logger=AUDIT)
+    await _load(hass, mock_entry)
+    # The first user Home Assistant creates is its owner, who is always admin.
+    admin = await hass.auth.async_create_user("owner", group_ids=[GROUP_ID_ADMIN])
+    guest = await hass.auth.async_create_user("guest", group_ids=[GROUP_ID_USER])
+    for user_id in (guest.id, "no-such-user"):
+        caplog.clear()
+        with pytest.raises(Unauthorized):
+            await hass.services.async_call(
+                DOMAIN, service, data, blocking=True, context=Context(user_id=user_id)
+            )
+        await hass.async_block_till_done()
+        assert [r.getMessage() for r in caplog.records if r.name == AUDIT] == [
+            f"audit event=access outcome=denied entry=- user={user_id}"
+        ]
+    caplog.clear()
+    for context in (Context(user_id=admin.id), Context()):
+        await hass.services.async_call(
+            DOMAIN, "refresh_now", {}, blocking=True, context=context
+        )
+    # A call of another integration is none of this one's business.
+    hass.services.async_register("other", "action", lambda _call: None)
+    await hass.services.async_call(
+        "other", "action", {}, blocking=True, context=Context(user_id=guest.id)
+    )
+    await hass.async_block_till_done()
+    assert "outcome=denied" not in caplog.text
+
+
+# several hubs -------------------------------------------------------------------
+
+
+@pytest.fixture
+async def rogue() -> AsyncGenerator[Emulator]:
+    """Run a second router that claims two serial numbers of the first one."""
+    emu = mr7350()
+    emu.devices.append(node_device("fake-1", PRIMARY_SERIAL, "Slave", "Fake hub"))
+    emu.devices.append(node_device("fake-2", CHILD_SERIAL, "Slave", "Fake child"))
+    await emu.start()
+    yield emu
+    await emu.stop()
+
+
+@pytest.fixture
+async def rogue_entry(hass: HomeAssistant, rogue: Emulator) -> MockConfigEntry:
+    """Return the config entry of the second router."""
+    data = await async_encrypt_connection(
+        hass,
+        ConnectionSettings(
+            host="127.0.0.1",
+            port=rogue.port,
+            use_ssl=False,
+            verify_ssl=False,
+            password=PASSWORD,
+        ),
+    )
+    return MockConfigEntry(
+        domain=DOMAIN,
+        data=data,
+        minor_version=CONFIG_ENTRY_MINOR_VERSION,
+        unique_id=MR_SERIAL,
+        title="Linksys MR7350 0001",
+    )
+
+
+async def _load(hass: HomeAssistant, *entries: MockConfigEntry) -> None:
+    """Load the hubs one after the other, in the given order."""
+    for entry in entries:
+        entry.add_to_hass(hass)
+        if entry.state is not ConfigEntryState.LOADED:
+            assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+
+def _device_id(hass: HomeAssistant, entry: MockConfigEntry, serial: str) -> str:
+    device = dr.async_get(hass).async_get_device_by_identifier(
+        (DOMAIN, serial), entry.entry_id
+    )
+    assert device is not None
+    return device.id
+
+
+@pytest.mark.parametrize("serial", [PRIMARY_SERIAL, CHILD_SERIAL])
+async def test_action_goes_to_the_router_that_owns_the_device(
+    hass: HomeAssistant,
+    emulator: Emulator,
+    rogue: Emulator,
+    mock_entry: MockConfigEntry,
+    rogue_entry: MockConfigEntry,
+    serial: str,
+) -> None:
+    """A router loaded first that claims the serial gets no request."""
+    await _load(hass, rogue_entry, mock_entry)
+    await hass.services.async_call(
+        DOMAIN,
+        "reboot_node",
+        {"device_id": _device_id(hass, mock_entry, serial)},
+        blocking=True,
+    )
+    assert emulator.reboots
+    assert not rogue.reboots
+
+
+async def test_device_id_from_before_the_registry_split(
+    hass: HomeAssistant,
+    emulator: Emulator,
+    rogue: Emulator,
+    mock_entry: MockConfigEntry,
+    rogue_entry: MockConfigEntry,
+) -> None:
+    """An old device id still works, unless two routers could be meant."""
+    await _load(hass, mock_entry, rogue_entry)
+    registry = dr.async_get(hass)
+    call = (DOMAIN, "reboot_node", {"device_id": "old-id"})
+
+    def _mark(entry: MockConfigEntry) -> None:
+        device = registry.async_get(_device_id(hass, entry, CHILD_SERIAL))
+        registry._devices[device.id] = attr.evolve(  # noqa: SLF001
+            device, composite_device_id="old-id"
+        )
+
+    _mark(mock_entry)
+    await hass.services.async_call(*call, blocking=True)
+    assert len(emulator.reboots) == 1
+    _mark(rogue_entry)
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(*call, blocking=True)
+    assert len(emulator.reboots) == 1
+    assert not rogue.reboots
+
+
+async def test_hub_cannot_be_taken_over_by_its_serial(
+    hass: HomeAssistant,
+    emulator: Emulator,
+    rogue: Emulator,
+    mock_entry: MockConfigEntry,
+    rogue_entry: MockConfigEntry,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """After a restart the router that loads first cannot adopt the other hub."""
+    caplog.set_level(logging.INFO, logger=AUDIT)
+    await _load(hass, mock_entry)
+    assert await hass.config_entries.async_unload(mock_entry.entry_id)
+    await _load(hass, rogue_entry)
+    await rogue_entry.runtime_data.async_refresh()
+    registry = er.async_get(hass)
+    button = registry.async_get("button.living_room_reboot")
+    assert button is not None
+    assert button.config_entry_id == mock_entry.entry_id
+    rejected = f"audit event=node_serial outcome=rejected entry={rogue_entry.entry_id}"
+    assert [r.getMessage() for r in caplog.records].count(rejected) == 1
+    assert await hass.config_entries.async_setup(mock_entry.entry_id)
+    await hass.async_block_till_done()
+    await hass.services.async_call(
+        "button", "press", {"entity_id": button.entity_id}, blocking=True
+    )
+    assert emulator.reboots
+    assert not rogue.reboots
+
+
+def _owner_of(hass: HomeAssistant, platform: str, unique_id: str) -> str | None:
+    """Return the id of the config entry that has the entity."""
+    registry = er.async_get(hass)
+    entity_id = registry.async_get_entity_id(platform, DOMAIN, unique_id)
+    entity = registry.async_get(entity_id) if entity_id else None
+    return entity.config_entry_id if entity else None
+
+
+async def test_wrongly_claimed_device_is_removed(
+    hass: HomeAssistant,
+    emulator: Emulator,
+    rogue: Emulator,
+    mock_entry: MockConfigEntry,
+    rogue_entry: MockConfigEntry,
+) -> None:
+    """A device made before the other hub was added goes; the real one stays."""
+    await _load(hass, rogue_entry)
+    assert _device_id(hass, rogue_entry, PRIMARY_SERIAL)
+    await _load(hass, mock_entry)
+    await rogue_entry.runtime_data.async_refresh()
+    registry = dr.async_get(hass)
+    claimed = registry.async_get_device_by_identifier(
+        (DOMAIN, PRIMARY_SERIAL), rogue_entry.entry_id
+    )
+    assert claimed is None
+    assert _device_id(hass, mock_entry, PRIMARY_SERIAL)
+    # The hub is reloaded, because the claimed entities had blocked its own.
+    await hass.async_block_till_done()
+    assert _owner_of(hass, "button", f"{PRIMARY_SERIAL}_reboot") == mock_entry.entry_id
+
+
+async def test_child_node_stays_with_the_hub_that_lists_it(
+    hass: HomeAssistant,
+    emulator: Emulator,
+    rogue: Emulator,
+    mock_entry: MockConfigEntry,
+    rogue_entry: MockConfigEntry,
+) -> None:
+    """A second router cannot adopt a child's entities, even when it loads first."""
+    await _load(hass, mock_entry)
+    firmware = ("update", f"{CHILD_SERIAL}_firmware")
+    assert await hass.config_entries.async_unload(mock_entry.entry_id)
+    await _load(hass, rogue_entry)
+    assert _owner_of(hass, *firmware) == mock_entry.entry_id
+    await _load(hass, mock_entry)
+    await rogue_entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    assert _owner_of(hass, *firmware) == mock_entry.entry_id
+    # The node really moves once the first hub is disabled.
+    await hass.config_entries.async_set_disabled_by(
+        mock_entry.entry_id, ConfigEntryDisabler.USER
+    )
+    assert await hass.config_entries.async_reload(rogue_entry.entry_id)
+    await hass.async_block_till_done()
+    assert _owner_of(hass, *firmware) == rogue_entry.entry_id
+
+
+async def test_node_returns_when_the_other_hub_is_removed(
+    hass: HomeAssistant,
+    emulator: Emulator,
+    rogue: Emulator,
+    mock_entry: MockConfigEntry,
+    rogue_entry: MockConfigEntry,
+) -> None:
+    """A former hub that is now a child gets its entities back."""
+    await _load(hass, rogue_entry)
+    await _load(hass, mock_entry)
+    await rogue_entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    await hass.config_entries.async_remove(mock_entry.entry_id)
+    await rogue_entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    assert _device_id(hass, rogue_entry, PRIMARY_SERIAL)
+    for platform, suffix in (("button", "reboot"), ("update", "firmware")):
+        owner = _owner_of(hass, platform, f"{PRIMARY_SERIAL}_{suffix}")
+        assert owner == rogue_entry.entry_id
+
+
+async def test_presence_stays_with_the_hub_that_tracks_the_client(
+    hass: HomeAssistant,
+    emulator: Emulator,
+    rogue: Emulator,
+    mock_entry: MockConfigEntry,
+    rogue_entry: MockConfigEntry,
+) -> None:
+    """A second router cannot report a client of the first one as home."""
+    mac = "aa:bb:cc:00:00:01"
+    options = {OPT_TRACKED_CLIENTS: [mac]}
+    rogue.wan_type = "DHCP"  # clients are listed in router mode only
+    rogue.devices.append(client_device(1, "fake-1"))
+    mock_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(mock_entry, options=options)
+    await _load(hass, mock_entry)
+    assert await hass.config_entries.async_unload(mock_entry.entry_id)
+    rogue_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(rogue_entry, options={OPT_TRACK_ALL: True})
+    await _load(hass, rogue_entry)
+    assert _owner_of(hass, "device_tracker", mac) == mock_entry.entry_id
+    # Not tracked by the first hub any more: the second one may take it.
+    hass.config_entries.async_update_entry(mock_entry, options={})
+    assert await hass.config_entries.async_reload(rogue_entry.entry_id)
+    await hass.async_block_till_done()
+    assert _owner_of(hass, "device_tracker", mac) == rogue_entry.entry_id
+
+
+async def test_hub_that_is_down_keeps_its_nodes(
+    hass: HomeAssistant,
+    emulator: Emulator,
+    rogue: Emulator,
+    mock_entry: MockConfigEntry,
+    rogue_entry: MockConfigEntry,
+) -> None:
+    """A router cannot use the outage of another hub to adopt its child."""
+    await _load(hass, mock_entry)
+    await hass.config_entries.async_unload(mock_entry.entry_id)
+    with patch(
+        "custom_components.ha_linksys_routers.async_setup_entry",
+        side_effect=ConfigEntryNotReady,
+    ):
+        await hass.config_entries.async_setup(mock_entry.entry_id)
+    assert mock_entry.state is ConfigEntryState.SETUP_RETRY
+    await _load(hass, rogue_entry)
+    owner = _owner_of(hass, "button", f"{CHILD_SERIAL}_reboot")
+    assert owner == mock_entry.entry_id
+
+
+async def test_invented_nodes_are_limited(
+    hass: HomeAssistant, emulator: Emulator, mock_entry: MockConfigEntry
+) -> None:
+    """New serial numbers on every refresh cannot fill the device registry."""
+    await _load(hass, mock_entry)
+    real = list(emulator.devices)
+    for turn in range(3):
+        emulator.devices = [
+            *(
+                node_device(f"x-{turn}-{i}", f"FAKE{turn}{i:04}", "Slave", "Fake")
+                for i in range(50)
+            ),
+            *real,
+        ]
+        await mock_entry.runtime_data.async_refresh()
+        assert mock_entry.runtime_data.last_update_success
+    devices = dr.async_entries_for_config_entry(dr.async_get(hass), mock_entry.entry_id)
+    assert len(devices) <= MAX_NODES
+    assert _device_id(hass, mock_entry, PRIMARY_SERIAL)
+    assert _device_id(hass, mock_entry, CHILD_SERIAL)
+
+
+async def test_nodes_with_the_same_mac_do_not_stop_the_refresh(
+    hass: HomeAssistant,
+    emulator: Emulator,
+    mock_entry: MockConfigEntry,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Every node is registered, and no identifier reaches the log."""
+    for device in emulator.devices:
+        device["knownInterfaces"] = [{"macAddress": "AA:BB:CC:DD:EE:01"}]
+    await _load(hass, mock_entry)
+    assert mock_entry.runtime_data.last_update_success
+    assert _device_id(hass, mock_entry, PRIMARY_SERIAL)
+    assert _device_id(hass, mock_entry, CHILD_SERIAL)
+    assert "Unexpected error" not in caplog.text
+
+
+async def test_all_client_trackers_are_limited(
+    hass: HomeAssistant, emulator: Emulator, mock_entry: MockConfigEntry
+) -> None:
+    """Tracking all clients stops at the limit; selected clients always count."""
+    emulator.wan_type = "DHCP"
+    emulator.devices = [
+        *three_node_mesh(with_clients=0),
+        *(client_device(i, "node-1") for i in range(1, 9)),
+    ]
+    selected = "aa:bb:cc:00:00:08"
+    mock_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        mock_entry, options={OPT_TRACK_ALL: True, OPT_TRACKED_CLIENTS: [selected]}
+    )
+    with patch("custom_components.ha_linksys_routers.device_tracker.MAX_TRACKERS", 3):
+        await _load(hass, mock_entry)
+    trackers = [
+        entity.unique_id
+        for entity in er.async_entries_for_config_entry(
+            er.async_get(hass), mock_entry.entry_id
+        )
+        if entity.domain == "device_tracker"
+    ]
+    assert len(trackers) == 3
+    assert selected in trackers
+
+
+def test_one_primary_and_one_node_per_serial() -> None:
+    """Contradicting node lists map to a consistent mesh."""
+    output = {
+        "devices": [
+            node_device("a", "SER-A", "Master", "Other"),
+            node_device("b", "SER-B", "Master", "Hub"),
+            node_device("c", "SER-B", "Slave", "Copy"),
+        ]
+    }
+    for primary, expected in (("SER-B", "SER-B"), (None, "SER-A")):
+        nodes, _ = mapper.map_devices(
+            output, {}, include_clients=False, primary_serial=primary
+        )
+        assert [n.serial for n in nodes] == ["SER-A", "SER-B"]
+        assert [n.serial for n in nodes if n.role is NodeRole.PRIMARY] == [expected]
+
+
+@pytest.mark.parametrize(
+    "stamp", ["0001-01-01T00:00:00+14:00", "9999-12-31T23:59:59-12:00"]
+)
+def test_dates_out_of_range_are_dropped(stamp: str) -> None:
+    """A date that no time zone conversion survives is unknown."""
+    status = mapper.map_firmware(
+        {
+            "firmwareUpdateStatus": [
+                {"deviceUUID": "node-1", "lastSuccessfulCheckTime": stamp}
+            ]
+        }
+    )
+    assert status["node-1"].last_check is None
+
+
+@pytest.mark.parametrize(("raw", "expected"), [(1e308, None), (-57, -57), (5, None)])
+def test_signal_level_is_range_checked(raw: float, expected: int | None) -> None:
+    """An impossible signal level is unknown."""
+    link = {"deviceUUID": "n", "wirelessConnectionInfo": {"stationRSSI": raw}}
+    result = mapper.map_backhaul({"backhaulDevices": [link]})
+    assert result["n"].signal_dbm == expected
+
+
+async def test_failed_action_does_not_log_the_router_address(
+    hass: HomeAssistant,
+    emulator: Emulator,
+    mock_entry: MockConfigEntry,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Neither a refresh nor an action in the background names the address."""
+    await _load(hass, mock_entry)
+    device_id = _device_id(hass, mock_entry, PRIMARY_SERIAL)
+    port = str(emulator.port)
+    await emulator.stop()
+    caplog.clear()
+    caplog.set_level(logging.DEBUG, logger="custom_components.ha_linksys_routers")
+    await mock_entry.runtime_data.async_refresh()
+    await hass.services.async_call(
+        DOMAIN, "find_channels", {"device_id": device_id}, blocking=False
+    )
+    await hass.async_block_till_done()
+    assert "Error executing service" in caplog.text
+    assert "127.0.0.1" not in caplog.text
+    assert port not in caplog.text
+
+
+async def test_adding_a_known_hub_again_is_audited(
+    hass: HomeAssistant,
+    emulator: Emulator,
+    mock_entry: MockConfigEntry,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The user step may update an existing hub, and leaves an audit record."""
+    caplog.set_level(logging.INFO, logger=AUDIT)
+    mock_entry.add_to_hass(hass)
+    form = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    result = await hass.config_entries.flow.async_configure(
+        form["flow_id"],
+        {
+            CONF_HOST: "127.0.0.1",
+            CONF_PORT: emulator.port,
+            CONF_PASSWORD: PASSWORD,
+            CONF_USE_SSL: False,
+            CONF_VERIFY_SSL: False,
+        },
+    )
+    assert result["reason"] == "already_configured"
+    for event in ("reconfiguration", "reconfiguration_plain_http"):
+        assert f"audit event={event} outcome=" in caplog.text
+
+
+async def test_two_rotations_keep_the_first_key(
+    hass: HomeAssistant, mock_entry: MockConfigEntry
+) -> None:
+    """The entry on disk may still carry ciphertext of the first key."""
+    mock_entry.add_to_hass(hass)
+    on_disk = dict(mock_entry.data)
+    await credentials.async_rotate_key(hass)
+    await credentials.async_rotate_key(hass)
+    stored = await credentials.async_decrypt_connection(hass, on_disk)
+    assert stored.password == PASSWORD
+
+
+async def test_failed_rotation_leaves_the_key_store_alone(
+    hass: HomeAssistant, mock_entry: MockConfigEntry, hass_storage: dict[str, Any]
+) -> None:
+    """A rotation that cannot finish is not recorded, so it is tried again."""
+    data = {**mock_entry.data, CONF_PASSWORD: f"{PREFIX}broken"}
+    mock_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(mock_entry, data=data)
+    before = dict(hass_storage[STORAGE_KEY]["data"])
+    with pytest.raises(SecretUnavailableError):
+        await credentials.async_rotate_key(hass)
+    assert hass_storage[STORAGE_KEY]["data"] == before
+
+
+@pytest.mark.parametrize("location", ["http://[::1", "http://h:bad/"])
+async def test_malformed_redirect_is_a_connection_error(location: str) -> None:
+    """A redirect that is no URL is described, not raised as ValueError."""
+    resp = MagicMock(status=302, headers={"Location": location})
+    resp.content_type = "text/html"
+    assert "malformed" in transport._describe(resp)  # noqa: SLF001

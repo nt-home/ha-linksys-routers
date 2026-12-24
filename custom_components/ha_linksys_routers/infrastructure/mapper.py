@@ -37,12 +37,38 @@ _MAX_RADIOS = 8
 _MAX_CHANNEL = 233
 # An uptime beyond this is not a real boot time (and would overflow a date).
 _MAX_UPTIME_SECONDS = 100 * 365 * 24 * 3600
+# Home Assistant accepts no longer entity state.
+_MAX_TEXT = 255
+# Plausible Wi-Fi signal levels in dBm.
+_RSSI_RANGE = (-150, 0)
+# Invisible characters that emoji and some scripts need between two letters.
+_JOINERS = "\u200c\u200d"
+# Characters that start HTML or Markdown markup, and the look-alikes shown instead.
+_MARKUP = str.maketrans(
+    {
+        "<": "\u2039",
+        ">": "\u203a",
+        "[": "(",
+        "]": ")",
+        '"': "\u201d",
+        "`": "\u2019",
+    }
+)
 
 
 def _str(value: object) -> str | None:
-    if isinstance(value, str) and value.strip():
-        return value.strip()[:256]
-    return None
+    """Return router text as short plain text, or None when nothing is left.
+
+    Names reach events, notifications and dashboards that may render markup, so
+    markup characters are replaced and control characters are removed, once, here.
+    """
+    if not isinstance(value, str):
+        return None
+    text = " ".join(value.strip()[:_MAX_TEXT].split())
+    if not text.isprintable():
+        text = "".join(ch for ch in text if ch.isprintable() or ch in _JOINERS)
+    text = text.strip(f" {_JOINERS}")
+    return text.translate(_MARKUP) or None
 
 
 def _dicts(value: object) -> list[Mapping[str, Any]]:
@@ -141,6 +167,8 @@ def map_backhaul(output: Mapping[str, Any]) -> dict[str, Backhaul]:
         wireless = item.get("wirelessConnectionInfo")
         wireless = wireless if isinstance(wireless, dict) else {}
         rssi = _num(wireless.get("stationRSSI"))
+        if rssi is not None and not _RSSI_RANGE[0] <= rssi <= _RSSI_RANGE[1]:
+            rssi = None
         speed = _num(item.get("speedMbps"))
         result[device_id] = Backhaul(
             connection_type=(_str(item.get("connectionType")) or "").lower() or None,
@@ -189,9 +217,28 @@ def map_devices(
         conns = _connections(device)
         if conns and (parent := _str(conns[0].get("parentDeviceID"))):
             counts[parent] = counts.get(parent, 0) + 1
+    nodes = _distinct(nodes, primary_serial)
     nodes = _with_parents([_with_count(n, counts) for n in nodes])
     clients = _map_clients(client_devices) if include_clients else ()
     return tuple(nodes), clients
+
+
+def _distinct(nodes: list[Node], primary_serial: str | None) -> list[Node]:
+    """Keep one node per serial number and at most one primary node.
+
+    The primary is the one the router itself identifies as, else the first.
+    """
+    unique = list({n.serial: n for n in reversed(nodes)}.values())[::-1]
+    masters = [n.serial for n in unique if n.role is NodeRole.PRIMARY]
+    if len(masters) <= 1:
+        return unique
+    primary = primary_serial if primary_serial in masters else masters[0]
+    return [
+        replace(n, role=NodeRole.CHILD)
+        if n.role is NodeRole.PRIMARY and n.serial != primary
+        else n
+        for n in unique
+    ]
 
 
 def map_wireless_counts(output: Mapping[str, Any]) -> dict[str, int]:
@@ -434,9 +481,10 @@ def _timestamp(value: object) -> datetime | None:
         return None
     try:
         parsed = datetime.fromisoformat(text)
-    except ValueError:
+        # Near year 1 or 9999 a time zone can push the date out of range.
+        return (parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)).astimezone(UTC)
+    except ValueError, OverflowError:
         return None
-    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
 def _mbps(value: object) -> float | None:

@@ -966,6 +966,7 @@ from ..infrastructure.tls import is_fingerprint
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
 
 STORAGE_KEY = "example_device.key"
@@ -1107,34 +1108,44 @@ def _sensitive(data: Mapping[str, Any]) -> list[str]:
     ]
 
 
+def _reencrypted(
+    hass: HomeAssistant, cipher: SecretCipher
+) -> list[tuple[ConfigEntry, dict[str, Any]]]:
+    """Return every entry with its data encrypted under the newest key.
+
+    Raises:
+        SecretUnavailableError: A stored value is unreadable.
+    """
+    return [
+        (
+            entry,
+            {
+                **entry.data,
+                **{
+                    key: cipher.rotate(str(entry.data.get(key, "")))
+                    for key in _sensitive(entry.data)
+                },
+            },
+        )
+        for entry in hass.config_entries.async_entries(DOMAIN)
+    ]
+
+
 async def _async_rotate_locked(hass: HomeAssistant, vault: _Vault) -> None:
     """Re-encrypt every entry under a new key; the caller holds the vault lock."""
     await _async_load(hass, vault, create=False)
-    previous = vault.keys[0]
     keys = [generate_key(), *vault.keys]
-    store = _store(hass)
-    # The new key is on disk before any entry carries ciphertext made with it.
-    await store.async_save(_record(keys))
     cipher = SecretCipher(keys)
-    # Re-encrypt every entry before changing any, so one bad token aborts all.
-    updated = {
-        entry.entry_id: {
-            **entry.data,
-            **{
-                key: cipher.rotate(str(entry.data.get(key, "")))
-                for key in _sensitive(entry.data)
-            },
-        }
-        for entry in hass.config_entries.async_entries(DOMAIN)
-    }
-    for entry in hass.config_entries.async_entries(DOMAIN):
-        hass.config_entries.async_update_entry(entry, data=updated[entry.entry_id])
-    # The previous key stays for a day, so a crash or a restored backup never
-    # leaves ciphertext without its key.
-    kept = [keys[0], previous]
-    await store.async_save(_record(kept))
-    vault.cipher = SecretCipher(kept)
-    vault.keys = kept
+    # One bad token aborts here, before the store records a rotation.
+    _reencrypted(hass, cipher)
+    # The new key is on disk before any entry carries ciphertext made with it.
+    # The older keys stay until they retire: the entries on disk may lag behind.
+    await _store(hass).async_save(_record(keys))
+    vault.cipher = cipher
+    vault.keys = keys
+    # Again, because an entry may have changed while the store was written.
+    for entry, data in _reencrypted(hass, cipher):
+        hass.config_entries.async_update_entry(entry, data=data)
 
 
 async def async_rotate_key(hass: HomeAssistant) -> None:
@@ -1199,8 +1210,8 @@ async def async_remove_key(hass: HomeAssistant) -> None:
         await _store(hass).async_remove()
 ```
 
-3. Keep the order of `_async_rotate_locked` as shown, which writes the new key ahead of the old ones, re-encrypts every entry before it changes any entry, and then keeps only the new key and the one before it, so an interruption or a restored backup never leaves ciphertext without its key (SR-004).
-4. Keep `async_maintain_keys` as shown, which rotates a key older than 365 days under the vault lock so entries that set up together rotate once, and retires the previous key only after one day when every entry opens with the newest key alone (SR-004).
+3. Keep the order of `_async_rotate_locked` as shown, which checks that every entry can be re-encrypted, writes the new key ahead of the old ones, and only then changes the entries, and which keeps the older keys until they retire, so an interruption or a restored backup never leaves ciphertext without its key (SR-004).
+4. Keep `async_maintain_keys` as shown, which rotates a key older than 365 days under the vault lock so entries that set up together rotate once, and retires the older keys only after one day when every entry opens with the newest key alone (SR-004).
 5. Call `async_decrypt_connection` only where a client is built or a flow compares the stored target, because it returns the host, port and secret in plain text and a malformed pin fails closed with `SecretUnavailableError` (SR-001, SR-006).
 6. Create `tests/test_credentials.py` with tests for the round trip, tampering, the repr, untagged and invalid tokens, the connection round trip, a malformed port or pin, rotation, rotation without a key, reloading keys from the store, the yearly rotation and the retirement of the previous key after one day, starting from the sample below.
 
@@ -1320,7 +1331,6 @@ def map_snapshot(payload: dict[str, Any]) -> DeviceSnapshot:
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import hashlib
 import re
 import socket
@@ -1363,18 +1373,17 @@ async def async_fetch_fingerprint(host: str, port: int) -> str:
             _, writer = await asyncio.open_connection(host, port, ssl=context)
     except TimeoutError as exc:
         raise CannotConnectError from exc
-    except socket.gaierror as exc:
-        raise HostNotFoundError from exc
-    except (OSError, ssl.SSLError) as exc:
-        raise CannotConnectError from exc
+    # "from None": the cause names the address, and tracebacks are logged.
+    except socket.gaierror:
+        raise HostNotFoundError from None
+    except (OSError, ssl.SSLError):
+        raise CannotConnectError from None
     try:
         ssl_object = writer.get_extra_info("ssl_object")
         der = ssl_object.getpeercert(binary_form=True) if ssl_object else None
     finally:
-        writer.close()
-        # The peer may reset a connection that never carried a request.
-        with contextlib.suppress(OSError):
-            await writer.wait_closed()
+        # No request was sent, and a polite close would wait for the peer.
+        writer.transport.abort()
     if not der:
         raise CannotConnectError
     return fingerprint_of(der)
@@ -1436,10 +1445,10 @@ class DeviceAdapter:
             raise CertificateMismatchError from None
         except LibAuthError as exc:
             raise InvalidAuthError from exc
-        except aiohttp.ClientConnectorDNSError as exc:
-            raise HostNotFoundError from exc
-        except (LibConnectionError, TimeoutError) as exc:
-            raise CannotConnectError from exc
+        except aiohttp.ClientConnectorDNSError:
+            raise HostNotFoundError from None
+        except (LibConnectionError, TimeoutError):
+            raise CannotConnectError from None
         if not isinstance(payload, dict):
             raise CannotConnectError
         return payload
@@ -3863,7 +3872,7 @@ jobs:
     python3 -c "import json;print('\n'.join(json.load(open('custom_components/example_device/manifest.json'))['requirements']))" > dist/runtime-requirements.txt
     python3 -m venv .sbom-venv
     .sbom-venv/bin/pip install -r dist/runtime-requirements.txt
-    pip install cyclonedx-bom==9.0.2
+    pip install --require-hashes -r .github/requirements-sbom.txt
     cyclonedx-py environment .sbom-venv/bin/python --sv 1.7 --of JSON --output-reproducible -o dist/sbom.cdx.json
 - name: Extract the release notes
   run: |

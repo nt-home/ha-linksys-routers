@@ -16,7 +16,7 @@ The keywords MUST, MUST NOT, SHOULD and MAY follow BCP 14 (RFC 2119 and RFC 8174
 - Code MUST catch only expected exceptions in small try blocks.
 - A broad final exception handler MUST appear only in the last step of a config flow.
 - Domain errors MUST derive from one DeviceError base class defined in domain/errors.py.
-- The adapter MUST translate every library exception into one domain error and chain it with from exc.
+- The adapter MUST translate every library exception into one domain error and chain it with from exc, except a connection error whose cause names the address, which MUST be raised from None.
 - Errors MUST be classified once in infrastructure and translated once in the application layer.
 
 ## Coordinator Mapping

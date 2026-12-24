@@ -48,6 +48,9 @@ MIN_SLOW_INTERVAL = 5
 MAX_SLOW_INTERVAL = 1440
 DEFAULT_CONSIDER_HOME = 180
 MAX_BACKOFF_SECONDS = 300
+# Limits on what one router can create, far above any real mesh or home network.
+MAX_NODES = 32
+MAX_TRACKERS = 1000
 REBOOT_COOLDOWN_SECONDS = 60
 # Waiting for a rebooted node: default and allowed timeout, and how long a
 # node that was never seen offline is given before it counts as back.
