@@ -1,6 +1,6 @@
 # HA Linksys Routers
 
-![Language](https://img.shields.io/badge/language-Python-blue) ![Version](https://img.shields.io/badge/version-4.2.0-informational) ![License](https://img.shields.io/badge/license-MIT-green) ![Build](https://img.shields.io/github/actions/workflow/status/nt-home/ha-linksys-routers/ci.yml)
+![Language](https://img.shields.io/badge/language-Python-blue) ![Version](https://img.shields.io/badge/version-4.2.1-informational) ![License](https://img.shields.io/badge/license-MIT-green) ![Build](https://img.shields.io/github/actions/workflow/status/nt-home/ha-linksys-routers/ci.yml)
 
 Local control of Linksys routers over the JNAP HTTP API: the Velop MX-series mesh (built for the MX2000 / Atlas 6, compatible with other MX models) and, from 3.0.0, the MAX-STREAM MR-series (verified on the MR7350 AX1800). No cloud. Not affiliated with Linksys.
 
@@ -21,9 +21,11 @@ Local control of Linksys routers over the JNAP HTTP API: the Velop MX-series mes
 - **Use SSL** is on by default. The port never changes it: the values you enter are used as given. An empty port means 443 with SSL, or 80 without.
 - **Verify SSL certificate** is off by default (the router uses a self-signed certificate); turn it on when a proxy with a valid certificate sits in front of the node. It only applies with **Use SSL**.
 - **Pin the router certificate** (on by default, used with **Use SSL** on and **Verify SSL certificate** off): setup reads the certificate the router presents, remembers its SHA-256 fingerprint and refuses any other certificate afterwards, before the password is sent. After a router reset or certificate renewal a repair issue appears; run **Reconfigure** to pin the new certificate once you have confirmed the change. A child node answering for the primary during a reboot has its own certificate and is refused while a pin is set.
-- The host, port and admin password are stored encrypted and decrypted only when a connection is built. A failed form never sends it back to the browser, and changing the address, port or SSL setting in **Reconfigure** asks for the password again.
-- **Key rotation**: the encryption key is replaced automatically once a year and on demand with the `rotate_secret_key` action; every stored host, port and password is re-encrypted and the previous key is removed after a day.
-- **Administrator-only changes**: the **Reboot**, **Find channels**, **Check speed**, firmware buttons and **UPnP** and **DFS channels** switches and every action refuse a non-administrator, and the refusal is audited. Automations and scripts, which run without a user, are allowed.
+- The host, port and admin password are stored encrypted and decrypted only when a connection is built. A failed form never sends it back to the browser, and changing the address, port or SSL setting in **Reconfigure**, or trusting a different certificate, asks for the password again.
+- **Key rotation**: the encryption key is replaced automatically once a year and on demand with the `rotate_secret_key` action; every stored host, port and password is re-encrypted and older keys are removed after a day.
+- **Administrator-only changes**: the **Reboot**, **Find channels**, **Check speed**, firmware buttons and **UPnP** and **DFS channels** switches and every action refuse a non-administrator, and the refusal is audited, for actions as well as buttons. Automations and scripts, which run without a user, are allowed.
+- **Several routers**: an action reaches only the router that owns the device. A router cannot take over the nodes or tracked clients of another configured hub by claiming their serial number or MAC address. After replacing a router, remove or disable the old hub so its nodes can move to the new one.
+- **Untrusted router text**: names from the router are shortened and cleaned of control characters, HTML and Markdown before they appear in names, states, events and the Activity card.
 - **Audit log**: setup, reauthentication, reconfiguration, option changes, failed sign-in, reboot, channel scan, speed check, key rotation and refused access are logged by `custom_components.ha_linksys_routers.audit` with the outcome and the Home Assistant user id, never a password, key or address.
 - **Repairs** warn about a hub reached over plain HTTP or over HTTPS without certificate verification until the connection is changed.
 - One request at a time is sent to the router, and the setup check gives up after 30 seconds, so a slow router is never hit by overlapping logins.

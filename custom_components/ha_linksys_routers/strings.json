@@ -38,7 +38,7 @@
           "password": "Leave empty to keep the current password.",
           "use_ssl": "Connect over HTTPS.",
           "verify_ssl": "Check the HTTPS certificate. Only used with Use SSL.",
-          "pin_certificate": "Pin the certificate the router presents now, replacing the earlier pin. Needed after a router reset or certificate renewal."
+          "pin_certificate": "Pin the certificate the router presents now, replacing the earlier pin. Needed after a router reset or certificate renewal, together with the admin password."
         }
       },
       "reauth_confirm": {
@@ -63,7 +63,7 @@
       "invalid_host": "Enter a host name or IP address without http://, a path or a port.",
       "unknown": "An unexpected error occurred.",
       "secret_unavailable": "The stored password could not be decrypted. Enter the password again.",
-      "password_required": "Enter the admin password again when you change the address, port or SSL setting.",
+      "password_required": "Enter the admin password again when you change the address, port or SSL settings, or when the router certificate changed.",
       "certificate_changed": "The router presented a different certificate than the pinned one. Reconfigure the integration to pin the new certificate only if you expect the change."
     },
     "abort": {

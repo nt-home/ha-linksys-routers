@@ -160,7 +160,6 @@ async def test_fetch_maps_connection_errors(
 async def test_fetch_without_a_peer_certificate_fails() -> None:
     writer = MagicMock()
     writer.get_extra_info.return_value = None
-    writer.wait_closed = AsyncMock(side_effect=OSError("reset"))
     with (
         patch.object(
             tls.asyncio, "open_connection", AsyncMock(return_value=(None, writer))
@@ -168,7 +167,7 @@ async def test_fetch_without_a_peer_certificate_fails() -> None:
         pytest.raises(CannotConnectError),
     ):
         await tls.async_fetch_fingerprint("127.0.0.1", 443, tls.probe_context())
-    writer.close.assert_called_once()
+    writer.transport.abort.assert_called_once()
 
 
 # --- transport ---------------------------------------------------------------
@@ -386,10 +385,7 @@ async def test_reauth_without_the_key_asks_to_reconfigure(
     assert result["reason"] == "reauth_needs_reconfigure"
 
 
-async def test_reconfigure_pins_the_certificate_now_presented(
-    hass: HomeAssistant, tls_emulator: Emulator
-) -> None:
-    entry = await _entry(hass, tls_emulator, fingerprint=WRONG_PIN)
+async def _reconfigure(hass: HomeAssistant, entry: Any, port: int, **over: Any) -> Any:
     form = await entry.start_reconfigure_flow(hass)
     assert form["step_id"] == "reconfigure"
     with patch(
@@ -399,40 +395,78 @@ async def test_reconfigure_pins_the_certificate_now_presented(
             form["flow_id"],
             {
                 CONF_HOST: "127.0.0.1",
-                CONF_PORT: tls_emulator.port,
+                CONF_PORT: port,
                 CONF_USE_SSL: True,
                 CONF_VERIFY_SSL: False,
                 CONF_PIN_CERTIFICATE: True,
+                **over,
             },
         )
         await hass.async_block_till_done()
+    return result
+
+
+async def test_reconfigure_pins_the_certificate_now_presented(
+    hass: HomeAssistant, tls_emulator: Emulator
+) -> None:
+    entry = await _entry(hass, tls_emulator, fingerprint=WRONG_PIN)
+    result = await _reconfigure(
+        hass, entry, tls_emulator.port, **{CONF_PASSWORD: PASSWORD}
+    )
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "reconfigure_successful"
     stored = await async_decrypt_connection(hass, entry.data)
     assert stored.fingerprint == await _pin(tls_emulator)
-    assert stored.password == PASSWORD  # kept, not re-entered
+
+
+@pytest.mark.security
+@pytest.mark.parametrize("pin", [True, False])
+async def test_reconfigure_never_sends_the_stored_password_to_a_new_certificate(
+    hass: HomeAssistant, tls_emulator: Emulator, pin: bool
+) -> None:
+    entry = await _entry(hass, tls_emulator, fingerprint=WRONG_PIN)
+    result = await _reconfigure(
+        hass, entry, tls_emulator.port, **{CONF_PIN_CERTIFICATE: pin}
+    )
+    assert result["errors"] == {"base": "password_required"}
+    assert not tls_emulator.calls
+    stored = await async_decrypt_connection(hass, entry.data)
+    assert stored.fingerprint == WRONG_PIN
+
+
+@pytest.mark.security
+async def test_reconfigure_needs_the_password_to_stop_verifying(
+    hass: HomeAssistant, tls_emulator: Emulator
+) -> None:
+    entry = await _entry(hass, tls_emulator, fingerprint=None)
+    data = {**entry.data, CONF_VERIFY_SSL: True}
+    hass.config_entries.async_update_entry(entry, data=data)
+    result = await _reconfigure(hass, entry, tls_emulator.port)
+    assert result["errors"] == {"base": "password_required"}
+    assert not tls_emulator.calls
+
+
+async def test_reconfigure_with_the_same_certificate_keeps_the_password(
+    hass: HomeAssistant, tls_emulator: Emulator
+) -> None:
+    pin = await _pin(tls_emulator)
+    entry = await _entry(hass, tls_emulator, fingerprint=pin)
+    result = await _reconfigure(hass, entry, tls_emulator.port)
+    assert result["reason"] == "reconfigure_successful"
+    stored = await async_decrypt_connection(hass, entry.data)
+    assert (stored.fingerprint, stored.password) == (pin, PASSWORD)
 
 
 async def test_reconfigure_can_turn_pinning_off(
     hass: HomeAssistant, tls_emulator: Emulator
 ) -> None:
-    pin = await _pin(tls_emulator)
-    entry = await _entry(hass, tls_emulator, fingerprint=pin)
-    form = await entry.start_reconfigure_flow(hass)
-    with patch(
-        "custom_components.ha_linksys_routers.async_setup_entry", return_value=True
-    ):
-        await hass.config_entries.flow.async_configure(
-            form["flow_id"],
-            {
-                CONF_HOST: "127.0.0.1",
-                CONF_PORT: tls_emulator.port,
-                CONF_USE_SSL: True,
-                CONF_VERIFY_SSL: False,
-                CONF_PIN_CERTIFICATE: False,
-            },
-        )
-        await hass.async_block_till_done()
+    entry = await _entry(hass, tls_emulator, fingerprint=await _pin(tls_emulator))
+    await _reconfigure(
+        hass,
+        entry,
+        tls_emulator.port,
+        **{CONF_PASSWORD: PASSWORD, CONF_PIN_CERTIFICATE: False},
+    )
     assert (await async_decrypt_connection(hass, entry.data)).fingerprint is None
 
 

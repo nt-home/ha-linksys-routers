@@ -25,7 +25,7 @@ from homeassistant.helpers import entity_registry as er
 from .application.events import EventType
 from .const import DOMAIN
 from .domain.models import LINK_OTHER, LINK_STATES, NetworkMode, NodeRole
-from .entity import LinksysEntity, async_add_node_entities
+from .entity import LinksysEntity, async_add_node_entities, nodes_of_hub
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -467,9 +467,12 @@ def _async_add_channel_sensors(
 
     @callback
     def _add_new() -> None:
+        known.difference_update(
+            [key for key in known if key[0] in coordinator.foreign_serials]
+        )
         new = [
             key
-            for node in coordinator.data.nodes
+            for node in nodes_of_hub(entry)
             for radio in node.channels
             if (key := (node.serial, radio.band, radio.index)) not in known
         ]

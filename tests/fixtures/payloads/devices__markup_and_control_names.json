@@ -1,0 +1,138 @@
+{
+  "mapper": "map_devices",
+  "extra_args": [
+    {}
+  ],
+  "extra_kwargs": {
+    "include_clients": true
+  },
+  "output": {
+    "devices": [
+      {
+        "deviceID": "node-1",
+        "nodeType": "Slave",
+        "friendlyName": "x",
+        "properties": [
+          {
+            "name": "userDeviceName",
+            "value": "<img src=x onerror=alert(1)>"
+          }
+        ],
+        "model": {
+          "modelNumber": "MX<b>2000</b>"
+        },
+        "unit": {
+          "serialNumber": "A1",
+          "firmwareVersion": "1.1.7<script>"
+        },
+        "connections": [
+          {
+            "ipAddress": "192.0.2.2"
+          }
+        ]
+      },
+      {
+        "deviceID": "node-2",
+        "nodeType": "Slave",
+        "friendlyName": "x",
+        "properties": [
+          {
+            "name": "userDeviceName",
+            "value": "![x](https://example.invalid/t.png)"
+          }
+        ],
+        "model": {
+          "modelNumber": "MX<b>2000</b>"
+        },
+        "unit": {
+          "serialNumber": "A2",
+          "firmwareVersion": "1.1.7<script>"
+        },
+        "connections": [
+          {
+            "ipAddress": "192.0.2.2"
+          }
+        ]
+      },
+      {
+        "deviceID": "node-3",
+        "nodeType": "Slave",
+        "friendlyName": "x",
+        "properties": [
+          {
+            "name": "userDeviceName",
+            "value": "Den\n\n# Alert\u0000\u202egnp.exe"
+          }
+        ],
+        "model": {
+          "modelNumber": "MX<b>2000</b>"
+        },
+        "unit": {
+          "serialNumber": "A3",
+          "firmwareVersion": "1.1.7<script>"
+        },
+        "connections": [
+          {
+            "ipAddress": "192.0.2.2"
+          }
+        ]
+      },
+      {
+        "deviceID": "node-4",
+        "nodeType": "Slave",
+        "friendlyName": "x",
+        "properties": [
+          {
+            "name": "userDeviceName",
+            "value": "\ud800Loft\u200b"
+          }
+        ],
+        "model": {
+          "modelNumber": "MX<b>2000</b>"
+        },
+        "unit": {
+          "serialNumber": "A4",
+          "firmwareVersion": "1.1.7<script>"
+        },
+        "connections": [
+          {
+            "ipAddress": "192.0.2.2"
+          }
+        ]
+      },
+      {
+        "deviceID": "node-5",
+        "nodeType": "Slave",
+        "friendlyName": "x",
+        "properties": [
+          {
+            "name": "userDeviceName",
+            "value": "\u200b\u202e"
+          }
+        ],
+        "model": {
+          "modelNumber": "MX<b>2000</b>"
+        },
+        "unit": {
+          "serialNumber": "A5",
+          "firmwareVersion": "1.1.7<script>"
+        },
+        "connections": [
+          {
+            "ipAddress": "192.0.2.2"
+          }
+        ]
+      },
+      {
+        "deviceID": "client-1",
+        "friendlyName": "\"><svg onload=alert(1)>`x`",
+        "knownInterfaces": [
+          {
+            "macAddress": "AA:BB:CC:00:00:01"
+          }
+        ],
+        "connections": []
+      }
+    ]
+  }
+}

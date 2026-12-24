@@ -4,12 +4,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import callback
 from homeassistant.exceptions import Unauthorized
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .application.audit import audit
+from .application.audit import async_audit_refusal
 from .application.events import EventType
 from .const import DOMAIN
 from .coordinator import LinksysCoordinator
@@ -17,6 +19,7 @@ from .coordinator import LinksysCoordinator
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from homeassistant.core import HomeAssistant
     from homeassistant.helpers.entity import Entity
     from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
@@ -59,18 +62,61 @@ class LinksysEntity(CoordinatorEntity[LinksysCoordinator]):
         ``button.press`` is open to every signed-in user, so a state-changing
         press checks the caller here, like the admin-only ``reboot_node`` action.
         """
-        user_id = self.user_id
-        if user_id is None:
-            return
-        user = await self.hass.auth.async_get_user(user_id)
-        if user is None or not user.is_admin:
-            audit("access", "denied", self.coordinator.config_entry.entry_id, user_id)
+        entry_id = self.coordinator.config_entry.entry_id
+        if await async_audit_refusal(self.hass, self.user_id, entry_id):
             raise Unauthorized(context=self._context, entity_id=self.entity_id)
 
     @property
     def available(self) -> bool:
         """Entities are unavailable when the hub or the node is unreachable."""
         return super().available and self.node is not None
+
+
+@callback
+def other_hub_of(
+    hass: HomeAssistant, entry: LinksysConfigEntry, platform: str, unique_id: str
+) -> LinksysConfigEntry | None:
+    """Return the other enabled hub that already has this entity, if any.
+
+    Home Assistant hands a registered entity to whichever hub adds it first, so
+    a router could take over an entity by claiming its serial number or MAC.
+    """
+    registry = er.async_get(hass)
+    entity_id = registry.async_get_entity_id(platform, DOMAIN, unique_id)
+    known = registry.async_get(entity_id) if entity_id else None
+    if known is None or known.config_entry_id in (None, entry.entry_id):
+        return None
+    owner = hass.config_entries.async_get_entry(known.config_entry_id)
+    return None if owner is None or owner.disabled_by else owner
+
+
+@callback
+def _held_by_other_hub(
+    hass: HomeAssistant, entry: LinksysConfigEntry, serial: str
+) -> bool:
+    """Return True while another hub lists the node, or is not loaded.
+
+    A hub that is down must keep its nodes, or a router that claims them during
+    the outage would have them. A replaced router has to be removed or disabled.
+    """
+    owner = other_hub_of(hass, entry, "update", f"{serial}_firmware")
+    if owner is None:
+        return False
+    if owner.state is ConfigEntryState.LOADED:
+        return serial in owner.runtime_data.data.node_by_serial
+    return True
+
+
+@callback
+def nodes_of_hub(entry: LinksysConfigEntry) -> list[Node]:
+    """Return the nodes this hub may create entities for."""
+    coordinator = entry.runtime_data
+    return [
+        node
+        for node in coordinator.data.nodes
+        if node.serial == entry.unique_id
+        or not _held_by_other_hub(coordinator.hass, entry, node.serial)
+    ]
 
 
 @callback
@@ -85,7 +131,9 @@ def async_add_node_entities(
 
     @callback
     def _add_new() -> None:
-        new = [n for n in coordinator.data.nodes if n.serial not in known]
+        # The devices of these serials were removed: a node that returns is new.
+        known.difference_update(coordinator.foreign_serials)
+        new = [n for n in nodes_of_hub(entry) if n.serial not in known]
         if not new:
             return
         known.update(n.serial for n in new)

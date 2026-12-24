@@ -43,6 +43,7 @@ from .const import (
     ISSUE_ACCOUNT_LOCKED,
     MANUFACTURER,
     MAX_BACKOFF_SECONDS,
+    MAX_NODES,
     OPT_ALLOW_FIRMWARE_INSTALL,
     OPT_AREAS,
     OPT_CLIENT_EVENTS,
@@ -163,6 +164,8 @@ class LinksysCoordinator(DataUpdateCoordinator[HubSnapshot]):
         # Events found by a refresh, fired once it finished (entities available).
         self._pending_events: list[LinksysEvent] = []
         self._device_key: _DeviceKey | None = None
+        # Serials of other hubs that this router claims, with the entry they belong to.
+        self.foreign_serials: dict[str, str] = {}
         self._reboot_at: dict[str, float] = {}
         self._mode_reload = False
         self._active_until = 0.0
@@ -249,6 +252,8 @@ class LinksysCoordinator(DataUpdateCoordinator[HubSnapshot]):
             self.hass, DOMAIN, f"{ISSUE_ACCOUNT_LOCKED}_{self.identity.serial}"
         )
         sync_certificate_changed_issue(self.hass, self.config_entry, raised=False)
+        reported = {n.serial for n in fast.nodes}
+        fast = replace(fast, nodes=self._own_nodes(fast.nodes))
         self.all_nodes = fast.nodes
         clients = fast.clients
         if fast.wan.mode is NetworkMode.UNKNOWN and self.data is not None:
@@ -267,7 +272,7 @@ class LinksysCoordinator(DataUpdateCoordinator[HubSnapshot]):
             ports=fast.ports,
             settings=slow.settings,
         )
-        excluded = {n.serial for n in fast.nodes} - {n.serial for n in snapshot.nodes}
+        excluded = reported - {n.serial for n in snapshot.nodes}
         # Publish first so automations that react to an event read the new data.
         self.data = snapshot
         self._publish(snapshot, excluded)
@@ -325,6 +330,38 @@ class LinksysCoordinator(DataUpdateCoordinator[HubSnapshot]):
             else n
             for n in fast.nodes
         )
+
+    def _own_nodes(self, nodes: tuple[Node, ...]) -> tuple[Node, ...]:
+        """Leave out nodes that claim the serial number of another configured hub.
+
+        Entity ids follow the serial number, so a router that claims another
+        hub's serial could take over its entities and receive their requests.
+        """
+        others = {
+            entry.unique_id: entry.entry_id
+            for entry in self.hass.config_entries.async_entries(
+                DOMAIN, include_ignore=False, include_disabled=False
+            )
+            if entry.entry_id != self.config_entry.entry_id
+        }
+        claimed = {n.serial: others[n.serial] for n in nodes if n.serial in others}
+        if claimed and claimed != self.foreign_serials:
+            audit("node_serial", "rejected", self.config_entry.entry_id)
+        self.foreign_serials = claimed
+        return self._within_limit(tuple(n for n in nodes if n.serial not in claimed))
+
+    def _within_limit(self, nodes: tuple[Node, ...]) -> tuple[Node, ...]:
+        """Ignore new nodes beyond ``MAX_NODES``, counting those away for a while.
+
+        A router that invents serial numbers could otherwise fill the registries.
+        """
+        known = set(self._detector.known_nodes) | {self.identity.serial}
+        kept: list[Node] = []
+        for node in nodes:
+            if node.serial in known or len(known) < MAX_NODES:
+                known.add(node.serial)
+                kept.append(node)
+        return tuple(kept)
 
     def _filter_nodes(self, nodes: tuple[Node, ...]) -> tuple[Node, ...]:
         included = self.config_entry.options.get(OPT_INCLUDED_CHILDREN)
@@ -437,7 +474,6 @@ class LinksysCoordinator(DataUpdateCoordinator[HubSnapshot]):
         )
         if key == self._device_key:
             return
-        self._device_key = key
         registry = dr.async_get(self.hass)
         entry_id = self.config_entry.entry_id
         areas: dict[str, str] = self.config_entry.options.get(OPT_AREAS, {})
@@ -448,10 +484,10 @@ class LinksysCoordinator(DataUpdateCoordinator[HubSnapshot]):
             existing = registry.async_get_device_by_identifier(
                 next(iter(identifiers)), entry_id
             )
-            device = registry.async_get_or_create(
+            register = partial(
+                registry.async_get_or_create,
                 config_entry_id=entry_id,
                 identifiers=identifiers,
-                connections={("mac", node.mac)} if node.mac else None,
                 manufacturer=MANUFACTURER,
                 model=f"{full_name(node.model)} ({_ROLE_LABEL[node.role]})",
                 name=node.name,
@@ -460,6 +496,11 @@ class LinksysCoordinator(DataUpdateCoordinator[HubSnapshot]):
                 hw_version=node.hardware,
                 via_device_id=None if node.role is NodeRole.PRIMARY else hub_id,
             )
+            try:
+                device = register(connections={("mac", node.mac)} if node.mac else None)
+            except HomeAssistantError:
+                # Two nodes report one MAC address: the serial number is enough.
+                device = register()
             if node.role is NodeRole.PRIMARY:
                 hub_id = device.id
             if existing is None and (area := areas.get(node.serial)):
@@ -468,6 +509,11 @@ class LinksysCoordinator(DataUpdateCoordinator[HubSnapshot]):
             stale = registry.async_get_device_by_identifier((DOMAIN, serial), entry_id)
             if stale is not None:
                 registry.async_remove_device(stale.id)
+                if owner := self.foreign_serials.get(serial):
+                    # Entities of the claimed device blocked those of its owner.
+                    self.hass.config_entries.async_schedule_reload(owner)
+        # Last, so that a failed update of the registry is tried again.
+        self._device_key = key
 
     def _fire(self, event: LinksysEvent, context: Context | None = None) -> None:
         payload: dict[str, float | int | str] = {"type": event.type.value}

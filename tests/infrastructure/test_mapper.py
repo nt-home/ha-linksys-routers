@@ -76,10 +76,10 @@ def test_identity_hostile_others(bad: Any) -> None:
 
 
 def test_identity_truncates_long_strings() -> None:
-    """Strings are capped at 256 characters."""
+    """Strings are capped at the longest state Home Assistant accepts."""
     ident = mapper.map_identity({"serialNumber": "x" * 1000})
     assert ident is not None
-    assert len(ident.serial) == 256
+    assert len(ident.serial) == 255
 
 
 @pytest.mark.parametrize(

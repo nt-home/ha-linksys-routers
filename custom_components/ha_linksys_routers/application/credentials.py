@@ -5,7 +5,7 @@ store file (``.storage/ha_linksys_routers.key``, mode 0600). The password is
 decrypted only at the moment a client is built.
 
 Rotation (SR-004): a new key is saved first, every entry is re-encrypted under
-it, and the previous key is kept for ``KEY_RETIRE_AFTER`` because Home
+it, and the previous keys are kept for ``KEY_RETIRE_AFTER`` because Home
 Assistant writes config entries to disk with a delay. A crash right after a
 rotation can therefore never leave ciphertext without its key.
 """
@@ -36,6 +36,7 @@ from ..infrastructure.cipher import PasswordCipher, generate_key, is_encrypted
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
 
 STORAGE_KEY = "ha_linksys_routers.key"
@@ -190,33 +191,45 @@ def _sensitive(data: Mapping[str, Any]) -> list[str]:
     ]
 
 
+def _reencrypted(
+    hass: HomeAssistant, cipher: PasswordCipher
+) -> list[tuple[ConfigEntry, dict[str, Any]]]:
+    """Return every entry with its data encrypted under the newest key.
+
+    Raises:
+        SecretUnavailableError: A stored value is unreadable.
+    """
+    return [
+        (
+            entry,
+            {
+                **entry.data,
+                **{
+                    k: cipher.rotate(str(entry.data.get(k, "")))
+                    for k in _sensitive(entry.data)
+                },
+            },
+        )
+        for entry in hass.config_entries.async_entries(DOMAIN)
+    ]
+
+
 async def _async_rotate_locked(hass: HomeAssistant, vault: _Vault) -> None:
     """Re-encrypt every entry under a new key; the caller holds the vault lock."""
     await _async_load(hass, vault, create=False)
     assert vault.cipher is not None  # noqa: S101
-    previous = vault.keys[0]
     keys = [generate_key(), *vault.keys]
-    store = _store(hass)
-    # The new key is on disk before any entry carries ciphertext made with it.
-    await store.async_save(_record(keys))
     cipher = PasswordCipher(keys)
-    # Re-encrypt every entry before changing any, so one bad token aborts all.
-    updated = {
-        entry.entry_id: {
-            **entry.data,
-            **{
-                k: cipher.rotate(str(entry.data.get(k, "")))
-                for k in _sensitive(entry.data)
-            },
-        }
-        for entry in hass.config_entries.async_entries(DOMAIN)
-    }
-    for entry in hass.config_entries.async_entries(DOMAIN):
-        hass.config_entries.async_update_entry(entry, data=updated[entry.entry_id])
-    kept = [keys[0], previous]
-    await store.async_save(_record(kept))
-    vault.cipher = PasswordCipher(kept)
-    vault.keys = kept
+    # One bad token aborts here, before the store records a rotation.
+    _reencrypted(hass, cipher)
+    # The new key is on disk before any entry carries ciphertext made with it.
+    # The older keys stay until they retire: the entries on disk may lag behind.
+    await _store(hass).async_save(_record(keys))
+    vault.cipher = cipher
+    vault.keys = keys
+    # Again, because an entry may have changed while the store was written.
+    for entry, data in _reencrypted(hass, cipher):
+        hass.config_entries.async_update_entry(entry, data=data)
 
 
 async def async_rotate_key(hass: HomeAssistant) -> None:

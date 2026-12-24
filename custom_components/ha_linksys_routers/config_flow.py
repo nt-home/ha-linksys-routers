@@ -140,7 +140,16 @@ def _without_password(user_input: dict[str, Any] | None) -> dict[str, Any] | Non
 
 
 class _PasswordRequiredError(Exception):
-    """Reconfigure moved the hub without a newly entered password."""
+    """Reconfigure needs a newly entered password for this change."""
+
+
+def _trust_weakened(new: dict[str, Any], old: ConnectionSettings) -> bool:
+    """Return True when a certificate check that protects the password is dropped."""
+    if not old.use_ssl or new.get(CONF_VERIFY_SSL):
+        return False
+    return old.verify_ssl or (
+        old.fingerprint is not None and not new.get(CONF_PIN_CERTIFICATE)
+    )
 
 
 def _target_changed(new: dict[str, Any], old: ConnectionSettings | None) -> bool:
@@ -311,7 +320,10 @@ class LinksysConfigFlow(ConfigFlow, domain=DOMAIN):
                 if isinstance(exc, InvalidHostError):
                     errors = {CONF_HOST: "invalid_host"}
             else:
-                await self.async_set_unique_id(self._probe.identity.serial)
+                known = await self.async_set_unique_id(self._probe.identity.serial)
+                if known is not None:
+                    audit("reconfiguration", "success", known.entry_id)
+                    self._audit_new_settings("reconfiguration", known.entry_id)
                 # The stored password is never sent to an address the user has
                 # not just authenticated against: update the password with it.
                 self._abort_if_unique_id_configured(updates=dict(self._data))
@@ -341,7 +353,11 @@ class LinksysConfigFlow(ConfigFlow, domain=DOMAIN):
             merged = dict(user_input)
             try:
                 if not merged.get(CONF_PASSWORD):
-                    if stored is None or _target_changed(merged, stored):
+                    if (
+                        stored is None
+                        or _target_changed(merged, stored)
+                        or _trust_weakened(merged, stored)
+                    ):
                         errors["base"] = (
                             "secret_unavailable"
                             if stored is None
@@ -349,9 +365,15 @@ class LinksysConfigFlow(ConfigFlow, domain=DOMAIN):
                         )
                         raise _PasswordRequiredError
                     merged[CONF_PASSWORD] = stored.password
+                    # Only the pinned router gets the stored password; pinning a
+                    # new certificate takes the password again.
+                    merged[CONF_PINNED_FINGERPRINT] = stored.fingerprint
                 result = await self._async_probe(merged)
             except _PasswordRequiredError:
                 pass
+            except CertificateMismatchError:
+                audit("reconfiguration", "rejected", entry.entry_id)
+                errors["base"] = "password_required"
             except LinksysError as exc:
                 audit("reconfiguration", "rejected", entry.entry_id)
                 errors["base"] = _error_key(exc)

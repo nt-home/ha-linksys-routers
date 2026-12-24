@@ -214,13 +214,13 @@ class JnapTransport:
         except aiohttp.ClientConnectorDNSError as exc:
             # A name that does not resolve is a DNS problem on the Home
             # Assistant side, not a router problem: report it distinctly.
-            raise HostNotFoundError(_reason(exc)) from exc
+            raise HostNotFoundError(_reason(exc)) from None
         except aiohttp.ClientError as exc:
             if isinstance(exc, _STALE_ERRORS) and not isinstance(
                 exc, aiohttp.ClientConnectorError
             ):
-                raise _TransientError(_reason(exc)) from exc
-            raise CannotConnectError(_reason(exc)) from exc
+                raise _TransientError(_reason(exc)) from None
+            raise CannotConnectError(_reason(exc)) from None
         try:
             return json.loads(raw)
         except (ValueError, RecursionError) as exc:
@@ -303,7 +303,10 @@ def _describe(resp: aiohttp.ClientResponse) -> str:
     """
     text = f"HTTP {resp.status} ({_content_type(resp)})"
     if 300 <= resp.status < 400 and (location := resp.headers.get("Location")):
-        target = URL(location)
+        try:
+            target = URL(location)
+        except ValueError:
+            return f"{text}, redirects to a malformed address"
         if not target.is_absolute():
             return f"{text}, redirects to another path on the same host"
         if target.scheme in _REDIRECT_SCHEMES:

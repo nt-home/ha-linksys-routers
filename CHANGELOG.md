@@ -4,6 +4,36 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [4.2.1] - 2026-12-24
+
+### Added
+
+- Regression tests for refused actions, several routers, hostile names and numbers, invented nodes, certificate changes, key rotation and the router address in logs
+
+### Changed
+
+- After replacing a router, remove or disable the old hub; until then its nodes stay with it
+- **Reconfigure** asks for the admin password when the router certificate changed, or when certificate verification or the pin is turned off
+- One router can create at most 32 nodes, and 1000 trackers with "track all clients"; selected clients always get one
+- Changed the version to 4.2.1 in `manifest.json` and `pyproject.toml`; the minimum Home Assistant version stays 2026.11
+
+### Fixed
+
+- Two nodes that report the same MAC address, two primary nodes, a malformed redirect, or a date or signal level out of range no longer break a refresh, setup or an entity
+- A failed encryption key rotation is no longer recorded as done, and two rotations in a row keep every key that a saved entry may still need
+- Reading the router certificate no longer waits up to 30 seconds for a router that does not close the connection
+
+### Security
+
+- Refused actions of users who are not administrators are written to the audit log, as `SECURITY.md` promised
+- An action reaches only the router that owns the selected device, not another router that lists the same serial number
+- A router can no longer take over the entities, nodes or tracked clients of another configured hub by claiming their serial number or MAC address; a refused hub serial number is audited
+- Names and other text from the router are cleaned of control characters, HTML and Markdown before they reach names, states, events and the Activity card
+- The stored password is no longer sent to a router with a new, not yet trusted certificate during **Reconfigure**
+- The router address no longer appears in the traceback of a failed connection
+- Adding a hub that is already configured, which updates its connection, is written to the audit log
+- The release workflow installs the tool for the software bill of materials with locked hashes
+
 ## [4.2.0] - 2026-12-24
 
 ### Added
@@ -548,7 +578,8 @@ First stable release.
 - `reboot_node` and `refresh_now` actions, redacted diagnostics, repair issue for locked admin accounts.
 - Emulated JNAP router test harness (router mode, bridge mode, self-signed HTTPS, failure modes).
 
-[Unreleased]: https://github.com/nt-home/ha-linksys-routers/compare/v4.2.0...HEAD
+[Unreleased]: https://github.com/nt-home/ha-linksys-routers/compare/v4.2.1...HEAD
+[4.2.1]: https://github.com/nt-home/ha-linksys-routers/compare/v4.2.0...v4.2.1
 [4.2.0]: https://github.com/nt-home/ha-linksys-routers/compare/v4.1.2...v4.2.0
 [4.1.2]: https://github.com/nt-home/ha-linksys-routers/compare/v4.1.1...v4.1.2
 [4.1.1]: https://github.com/nt-home/ha-linksys-routers/compare/v4.1.0...v4.1.1

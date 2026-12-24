@@ -270,6 +270,11 @@ class EventDetector:
                 LinksysEvent(EventType.MODE_CHANGED, detail=snapshot.mode.value)
             )
 
+    @property
+    def known_nodes(self) -> frozenset[str]:
+        """Return the serials followed now, including nodes away for a while."""
+        return frozenset(self._known)
+
     def _node_events(
         self, snapshot: HubSnapshot, events: list[LinksysEvent]
     ) -> list[str]:
