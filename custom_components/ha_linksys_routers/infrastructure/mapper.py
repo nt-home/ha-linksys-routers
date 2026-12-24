@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 from ..domain.models import (
     LINK_OTHER,
     LINK_STATES,
+    WIFI_BANDS,
     Backhaul,
     Client,
     EthernetPorts,
@@ -19,6 +20,7 @@ from ..domain.models import (
     NetworkMode,
     Node,
     NodeRole,
+    RadioChannel,
     SpeedTestResult,
     SpeedTestState,
     SystemStats,
@@ -30,6 +32,9 @@ if TYPE_CHECKING:
 
 _MAX_ITEMS = 1000
 _MAX_PORTS = 32
+_MAX_RADIOS = 8
+# The highest Wi-Fi channel number in any band (6 GHz).
+_MAX_CHANNEL = 233
 # An uptime beyond this is not a real boot time (and would overflow a date).
 _MAX_UPTIME_SECONDS = 100 * 365 * 24 * 3600
 
@@ -378,6 +383,49 @@ def map_channel_scan(output: Mapping[str, Any]) -> bool | None:
     """Map nodes/setup/GetSelectedChannels to "is a channel scan running"."""
     running = output.get("isRunning")
     return running if isinstance(running, bool) else None
+
+
+def _radio_channels(value: object) -> tuple[RadioChannel, ...]:
+    """Map the radios of one node; an unknown band or channel is left out.
+
+    Radios are told apart by band and order. The router's ``radioID`` is not
+    used: an MR7350 names its only 5 GHz radio ``RADIO_5GHz_2``.
+    """
+    radios: list[RadioChannel] = []
+    seen: dict[str, int] = {}
+    for item in _dicts(value)[:_MAX_RADIOS]:
+        band = _str(item.get("band"))
+        if band not in WIFI_BANDS:
+            continue
+        # Counted before the channel is checked, so a radio that reports no
+        # channel for a moment does not shift the next radio of its band.
+        seen[band] = seen.get(band, 0) + 1
+        number = _num(item.get("channel"))
+        # Zero means "automatic", which is a setting and not a channel in use.
+        if number is None or not number.is_integer():
+            continue
+        if 1 <= number <= _MAX_CHANNEL:
+            radios.append(RadioChannel(band, int(number), seen[band]))
+    return tuple(radios)
+
+
+def map_selected_channels(
+    output: Mapping[str, Any],
+) -> dict[str, tuple[RadioChannel, ...]]:
+    """Map nodes/setup/GetSelectedChannels to the channels in use per node."""
+    result: dict[str, tuple[RadioChannel, ...]] = {}
+    for item in _dicts(output.get("selectedChannels")):
+        device_id = _str(item.get("deviceID"))
+        if device_id is not None:
+            result[device_id] = _radio_channels(item.get("channels"))
+    return result
+
+
+def with_channels(
+    nodes: tuple[Node, ...], channels: Mapping[str, tuple[RadioChannel, ...]]
+) -> tuple[Node, ...]:
+    """Add the channels in use to each node; a node not listed keeps none."""
+    return tuple(replace(n, channels=channels.get(n.device_id, ())) for n in nodes)
 
 
 def _timestamp(value: object) -> datetime | None:

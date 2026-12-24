@@ -48,6 +48,7 @@ _MESSAGES: dict[str, str] = {
     EventType.CHANNEL_SCAN_REQUESTED: "Channel scan requested",
     EventType.CHANNEL_SCAN_STARTED: "Channel scan started",
     EventType.CHANNEL_SCAN_COMPLETED: "Channel scan completed",
+    EventType.CHANNELS_SELECTED: "Best channels selected{channels}",
     EventType.SPEED_TEST_REQUESTED: "Speed check requested",
     EventType.SPEED_TEST_STARTED: "Speed check started",
     EventType.SPEED_TEST_COMPLETED: "Speed check completed{result}",
@@ -93,6 +94,7 @@ def describe(data: Mapping[str, Any]) -> dict[str, str]:
         via=f" (now through {parent})" if parent else "",
         result=_speed_result(data),
         detail_paren=f" ({detail})" if detail else "",
+        channels=f": {detail}" if detail else "",
         found=f": firmware {detail} available" if detail else ": up to date",
         setting=_SETTING_LABELS.get(_clean(data.get("setting") or ""), "Setting"),
     )

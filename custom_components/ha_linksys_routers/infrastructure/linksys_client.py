@@ -179,6 +179,10 @@ class LinksysClient:
             nodes = (_fallback_primary(identity), *nodes)
         if wan.mode is NetworkMode.BRIDGE:
             nodes = await self._bridge_client_counts(nodes)
+        if scan_resp.ok:
+            nodes = mapper.with_channels(
+                nodes, mapper.map_selected_channels(scan_resp.output)
+            )
         return FastSnapshot(
             wan=wan,
             nodes=nodes,

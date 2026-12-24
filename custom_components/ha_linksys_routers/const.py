@@ -59,6 +59,11 @@ REBOOT_OFFLINE_GRACE_SECONDS = 120
 FIRMWARE_WAIT_DEFAULT_SECONDS = 1200
 FIRMWARE_WAIT_MIN_SECONDS = 60
 FIRMWARE_WAIT_MAX_SECONDS = 3600
+# Waiting for Channel Finder to choose and apply channels: default and allowed
+# timeout. A scan alone took 5 to 6 minutes on an MX2000.
+CHANNEL_WAIT_DEFAULT_SECONDS = 900
+CHANNEL_WAIT_MIN_SECONDS = 60
+CHANNEL_WAIT_MAX_SECONDS = 3600
 # After a firmware check is requested, the router's answer is read this long.
 FIRMWARE_CHECK_WAIT_SECONDS = 90
 ACTIVE_POLL_SECONDS = 5
@@ -70,6 +75,7 @@ EVENT_BUS_NAME = "ha_linksys_routers_event"
 SERVICE_REBOOT_NODE = "reboot_node"
 SERVICE_UPDATE_FIRMWARE = "update_firmware"
 SERVICE_CHECK_FIRMWARE = "check_firmware"
+SERVICE_FIND_CHANNELS = "find_channels"
 SERVICE_REFRESH_NOW = "refresh_now"
 SERVICE_ROTATE_KEY = "rotate_secret_key"
 

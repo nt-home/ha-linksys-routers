@@ -1,0 +1,18 @@
+{
+  "mapper": "map_selected_channels",
+  "output": {
+    "isRunning": false,
+    "selectedChannels": [
+      {
+        "deviceID": "node-2",
+        "channels": [
+          { "band": "5GHz", "channel": NaN },
+          { "band": "5GHz", "channel": Infinity },
+          { "band": "5GHz", "channel": 1e999 },
+          { "band": "<script>", "channel": 36 },
+          { "band": ["5GHz"], "channel": { "value": 36 } }
+        ]
+      }
+    ]
+  }
+}

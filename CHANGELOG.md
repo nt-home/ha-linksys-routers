@@ -4,6 +4,21 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [4.2.0] - 2026-12-24
+
+### Added
+
+- **Mesh channel** diagnostic sensors with the Wi-Fi channel number of each radio of every node, read without an extra request to the router
+- Action `ha_linksys_routers.find_channels`, for administrators only, with the option **Wait for new channels** and a timeout, so an automation continues or stops once the router has switched to the best channels
+- Event `channels_selected` with the channels per node, the previous channels and whether they changed, also for a scan started in the Linksys app
+- Channel numbers per node in the diagnostics download
+- Tests for the channel sensors, the action and complete automations, and a hostile channel payload
+
+### Changed
+
+- The status refresh stays at its fast rate after a channel scan until the new channels are read
+- Changed the version to 4.2.0 in `manifest.json` and `pyproject.toml`; the minimum Home Assistant version stays 2026.11
+
 ## [4.1.2] - 2026-12-23
 
 ### Added
@@ -533,7 +548,8 @@ First stable release.
 - `reboot_node` and `refresh_now` actions, redacted diagnostics, repair issue for locked admin accounts.
 - Emulated JNAP router test harness (router mode, bridge mode, self-signed HTTPS, failure modes).
 
-[Unreleased]: https://github.com/nt-home/ha-linksys-routers/compare/v4.1.2...HEAD
+[Unreleased]: https://github.com/nt-home/ha-linksys-routers/compare/v4.2.0...HEAD
+[4.2.0]: https://github.com/nt-home/ha-linksys-routers/compare/v4.1.2...v4.2.0
 [4.1.2]: https://github.com/nt-home/ha-linksys-routers/compare/v4.1.1...v4.1.2
 [4.1.1]: https://github.com/nt-home/ha-linksys-routers/compare/v4.1.0...v4.1.1
 [4.1.0]: https://github.com/nt-home/ha-linksys-routers/compare/v4.0.0...v4.1.0

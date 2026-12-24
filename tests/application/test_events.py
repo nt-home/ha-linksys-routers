@@ -11,6 +11,7 @@ from custom_components.ha_linksys_routers.application.events import (
     CLIENT_EVENT_TYPES,
     EVENT_TYPES,
     HUB_EVENT_TYPES,
+    SCAN_UNSEEN_SECONDS,
     EventDetector,
     EventType,
     LinksysEvent,
@@ -26,6 +27,7 @@ from custom_components.ha_linksys_routers.domain.models import (
     NetworkMode,
     Node,
     NodeRole,
+    RadioChannel,
     SpeedTestResult,
     SpeedTestState,
     SystemStats,
@@ -437,6 +439,7 @@ def test_channel_scan_events() -> None:
     assert feed(det, act(scan=True)) == []
     assert types(feed(det, act(scan=True))) == []
     assert types(feed(det, act(scan=False))) == [EventType.CHANNEL_SCAN_COMPLETED]
+    assert types(feed(det, act(scan=False))) == [EventType.CHANNELS_SELECTED]
     assert feed(det, act(scan=False)) == []
     assert types(feed(det, act(scan=True))) == [EventType.CHANNEL_SCAN_STARTED]
 
@@ -447,6 +450,109 @@ def test_channel_scan_unsupported_is_silent() -> None:
     assert feed(det, act(scan=None), act(scan=None)) == []
     assert feed(det, act(scan=False)) == []
     assert types(feed(det, act(scan=True))) == [EventType.CHANNEL_SCAN_STARTED]
+
+
+def tuned(
+    channels: dict[str, tuple[int, ...]],
+    *,
+    scan: bool | None = False,
+    offline: tuple[str, ...] = (),
+) -> HubSnapshot:
+    """Build a snapshot of nodes on the given 5 GHz channels."""
+    nodes = tuple(
+        replace(
+            node(serial, online=serial not in offline),
+            channels=tuple(
+                RadioChannel("5GHz", number, index)
+                for index, number in enumerate(numbers, start=1)
+            ),
+        )
+        for serial, numbers in channels.items()
+    )
+    return replace(act(scan=scan), nodes=nodes)
+
+
+OLD = {"A": (36,), "B": (44,)}
+NEW = {"A": (149,), "B": (44,)}
+
+
+def selected(events: list[LinksysEvent]) -> list[LinksysEvent]:
+    """Return only the channel selection events."""
+    return [e for e in events if e.type is EventType.CHANNELS_SELECTED]
+
+
+def test_channels_selected_after_two_equal_reads() -> None:
+    """The event waits for stable channels and carries old and new numbers."""
+    det = EventDetector()
+    feed(det, tuned(OLD), tuned(OLD, scan=True))
+    assert selected(feed(det, tuned(OLD), tuned(NEW))) == []
+    (event,) = selected(feed(det, tuned(NEW), tuned(NEW)))
+    assert event.detail == "A 149; B 44"
+    assert event.data == {"changed": True, "previous_channels": "A 36; B 44"}
+
+
+def test_channels_selected_without_a_change() -> None:
+    """Staying on the best channels is a finished selection too."""
+    det = EventDetector()
+    feed(det, tuned(OLD), tuned(OLD, scan=True))
+    (event,) = selected(feed(det, tuned(OLD), tuned(OLD)))
+    assert event.data is not None
+    assert event.data["changed"] is False
+
+
+def test_channels_selected_waits_for_every_online_radio() -> None:
+    """A radio that is not back yet holds the event; an offline node does not."""
+    det = EventDetector()
+    both = {"A": (36, 149), "B": (44,)}
+    feed(det, tuned(both), tuned(both, scan=True))
+    partial = tuned({"A": (36,), "B": (44,)})
+    assert selected(feed(det, partial, partial, partial)) == []
+    gone = tuned({"A": (40, 153), "B": ()}, offline=("B",))
+    (event,) = selected(feed(det, gone, gone))
+    assert event.detail == "A 40, 153"
+
+
+def test_refused_read_does_not_end_a_selection() -> None:
+    """A read without a scan state says nothing about the channels."""
+    det = EventDetector()
+    feed(det, tuned(OLD), tuned(OLD, scan=True))
+    assert selected(feed(det, tuned(NEW), tuned({"A": ()}, scan=None))) == []
+    assert len(selected(feed(det, tuned(NEW)))) == 1
+
+
+def test_selection_without_channel_list_still_ends() -> None:
+    """Firmware that reports only the scan state gives an event without numbers."""
+    det = EventDetector()
+    feed(det, act(), act(scan=True))
+    (event,) = selected(feed(det, act(), act()))
+    assert (event.detail, event.data) == (None, {})
+
+
+def test_channel_change_without_a_scan_is_not_a_selection() -> None:
+    """The router moving a channel by itself (radar) is not a finished scan."""
+    det = EventDetector()
+    assert feed(det, tuned(OLD), tuned(NEW), tuned(NEW)) == []
+
+
+def test_requested_scan_that_is_never_seen_running_ends() -> None:
+    """A scan hidden by a silent router is over after the grace period."""
+    now = 0.0
+    det = EventDetector(clock=lambda: now)
+    feed(det, tuned(OLD))
+    det.expect_channel_scan()
+    assert feed(det, tuned(NEW), tuned(NEW)) == []
+    now = SCAN_UNSEEN_SECONDS
+    (event,) = feed(det, tuned(NEW), tuned(NEW))
+    assert event.type is EventType.CHANNELS_SELECTED
+    assert event.data == {"changed": True, "previous_channels": "A 36; B 44"}
+
+
+def test_requested_scan_already_seen_needs_no_grace() -> None:
+    """The grace period only covers a scan that was not seen running."""
+    det = EventDetector(clock=lambda: 0.0)
+    feed(det, tuned(OLD), tuned(OLD, scan=True))
+    det.expect_channel_scan()
+    assert len(selected(feed(det, tuned(NEW), tuned(NEW)))) == 1
 
 
 def test_speed_test_events() -> None:

@@ -166,6 +166,9 @@
     "channel_scan_running": {
       "message": "A channel scan is already running."
     },
+    "channel_wait_timeout": {
+      "message": "The router did not finish selecting channels within {seconds} seconds."
+    },
     "speed_test_running": {
       "message": "A speed check is already running."
     },
@@ -267,6 +270,7 @@
               "channel_scan_requested": "Channel scan requested",
               "channel_scan_started": "Channel scan started",
               "channel_scan_completed": "Channel scan completed",
+              "channels_selected": "Best channels selected",
               "speed_test_requested": "Speed check requested",
               "speed_test_started": "Speed check started",
               "speed_test_completed": "Speed check completed",
@@ -414,6 +418,9 @@
           "unsupported": "Not supported"
         }
       },
+      "wifi_channel": {
+        "name": "Mesh channel {radio}"
+      },
       "firmware_checked": {
         "name": "Firmware last checked"
       }
@@ -484,6 +491,24 @@
         "device_id": {
           "name": "Router or node",
           "description": "Any device of the router to check."
+        }
+      }
+    },
+    "find_channels": {
+      "name": "Find channels",
+      "description": "Makes the router look for the best Wi-Fi channels and switch to them, on every node of the mesh. Wi-Fi can drop briefly. Turn on Wait for new channels to continue only once the best channels are in use. Administrators only.",
+      "fields": {
+        "device_id": {
+          "name": "Router or node",
+          "description": "Any device of the router. The router chooses channels for its whole mesh."
+        },
+        "wait_for_channels": {
+          "name": "Wait for new channels",
+          "description": "Wait for the Best channels selected event before the action finishes, so later steps (such as a notification) run after the switch. It also finishes when the router already uses the best channels."
+        },
+        "timeout": {
+          "name": "Timeout",
+          "description": "How long to wait, in seconds, before the action fails. Only used with Wait for new channels."
         }
       }
     }
