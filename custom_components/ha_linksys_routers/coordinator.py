@@ -568,6 +568,11 @@ class LinksysCoordinator(DataUpdateCoordinator[HubSnapshot]):
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="unknown_node"
             )
+        if not self.data.can_reboot(node):
+            audit("reboot", "failure", self.config_entry.entry_id, _user_of(context))
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="child_reboot_not_supported"
+            )
         now = time.monotonic()
         last = self._reboot_at.get(serial)
         if last is not None and now - last < REBOOT_COOLDOWN_SECONDS:

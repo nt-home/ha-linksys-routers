@@ -129,7 +129,7 @@ class Emulator:
     speed_starts: int = 0
     reject_wrapped_transaction: bool = True
     model_number: str = "MX2000"
-    services: list[str] = field(default_factory=lambda: [f"{BASE}core/Core"])
+    services: list[str] = field(default_factory=lambda: [f"{BASE}core/Core8"])
     primary_serial: str = PRIMARY_SERIAL
     # None answers the optional MR-series reads with an unknown-action result.
     ports: dict[str, Any] | None = None
