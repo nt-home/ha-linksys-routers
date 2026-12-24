@@ -5,7 +5,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from homeassistant.components.button import ButtonDeviceClass, ButtonEntity
+from homeassistant.helpers import entity_registry as er
 
+from .const import DOMAIN
 from .domain.models import NodeRole
 from .entity import LinksysEntity, async_add_node_entities
 
@@ -87,8 +89,24 @@ class LinksysSpeedTestButton(LinksysEntity, ButtonEntity):
         await self.coordinator.async_start_speed_test(self._context)
 
 
+def _remove_reboot_button(coordinator: LinksysCoordinator, node: Node) -> None:
+    """Drop the button that earlier versions made for a node the hub cannot restart."""
+    registry = er.async_get(coordinator.hass)
+    entity_id = registry.async_get_entity_id("button", DOMAIN, f"{node.serial}_reboot")
+    entity = registry.async_get(entity_id) if entity_id else None
+    if (
+        entity is not None
+        and entity.config_entry_id == coordinator.config_entry.entry_id
+    ):
+        registry.async_remove(entity.entity_id)
+
+
 def _factory(coordinator: LinksysCoordinator, node: Node) -> list[Entity]:
-    entities: list[Entity] = [LinksysRebootButton(coordinator, node.serial)]
+    entities: list[Entity] = []
+    if coordinator.data.can_reboot(node):
+        entities.append(LinksysRebootButton(coordinator, node.serial))
+    else:
+        _remove_reboot_button(coordinator, node)
     if node.role is NodeRole.PRIMARY:
         snap = coordinator.data
         entities.append(LinksysFirmwareCheckButton(coordinator, node.serial))

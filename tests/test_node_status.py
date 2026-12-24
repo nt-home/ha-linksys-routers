@@ -279,6 +279,36 @@ async def test_reboot_without_reboot2_is_not_supported(
     assert emulator.reboots == []
 
 
+@pytest.mark.parametrize("service", ["core/Core7", "core/Core8"])
+async def test_child_reboot_needs_the_core8_service(
+    hass: HomeAssistant,
+    mock_entry: MockConfigEntry,
+    emulator: Emulator,
+    service: str,
+) -> None:
+    """A hub without Core8 (an MX2000) has a reboot button for itself only."""
+    supported = service == "core/Core8"
+    registry = er.async_get(hass)
+    mock_entry.add_to_hass(hass)
+    old = registry.async_get_or_create(
+        "button", DOMAIN, f"{OFFICE_SERIAL}_reboot", config_entry=mock_entry
+    )
+    emulator.services = [f"http://linksys.com/jnap/{service}"]
+    coordinator = await _setup(hass, mock_entry)
+    assert (registry.async_get(old.entity_id) is not None) is supported
+    hub = f"{PRIMARY_SERIAL}_reboot"
+    assert registry.async_get_entity_id("button", DOMAIN, hub) is not None
+    if supported:
+        await coordinator.async_reboot_node(OFFICE_SERIAL)
+        assert emulator.reboots == [{"action": "core/Reboot2"}]
+        return
+    with pytest.raises(HomeAssistantError) as err:
+        await coordinator.async_reboot_node(OFFICE_SERIAL)
+    assert err.value.translation_key == "child_reboot_not_supported"
+    assert emulator.reboots == []
+    assert OFFICE_SERIAL not in coordinator._reboot_at
+
+
 async def test_reboot_refused_by_the_router_is_translated(
     hass: HomeAssistant, mock_entry: MockConfigEntry, emulator: Emulator
 ) -> None:

@@ -189,6 +189,8 @@ class HubSettings:
 
 
 SPEED_TEST_SUCCESS = "Success"
+# The first version of the core service whose hub can restart a child node.
+SERVICE_CHILD_REBOOT = "core/Core8"
 
 
 @dataclass(frozen=True, slots=True)
@@ -279,3 +281,9 @@ class HubSnapshot:
     def primary(self) -> Node | None:
         """Return the primary node when present."""
         return next((n for n in self.nodes if n.role is NodeRole.PRIMARY), None)
+
+    def can_reboot(self, node: Node) -> bool:
+        """Return True when the hub can restart the node: itself, or a child."""
+        return node.role is NodeRole.PRIMARY or self.identity.offers(
+            SERVICE_CHILD_REBOOT
+        )

@@ -151,6 +151,9 @@
     "reboot_recent": {
       "message": "This node was rebooted less than a minute ago."
     },
+    "child_reboot_not_supported": {
+      "message": "This router cannot restart a child node. Unplug the node for 30 seconds instead."
+    },
     "reboot_failed": {
       "message": "The router did not accept the reboot command."
     },

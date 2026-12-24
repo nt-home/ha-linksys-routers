@@ -522,6 +522,7 @@ async def test_refused_actions_are_audited(
 async def rogue() -> AsyncGenerator[Emulator]:
     """Run a second router that claims two serial numbers of the first one."""
     emu = mr7350()
+    emu.services.append("http://linksys.com/jnap/core/Core8")  # restarts children
     emu.devices.append(node_device("fake-1", PRIMARY_SERIAL, "Slave", "Fake hub"))
     emu.devices.append(node_device("fake-2", CHILD_SERIAL, "Slave", "Fake child"))
     await emu.start()

@@ -4,6 +4,21 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [4.2.2] - 2026-12-24
+
+### Changed
+
+- The `reboot_node` action says that the router cannot restart a child node, and what to do instead, when that is the case; nothing is sent to the router
+- Changed the version to 4.2.2 in `manifest.json` and `pyproject.toml`; the minimum Home Assistant version stays 2026.11
+
+### Removed
+
+- The **Reboot** button of child nodes on routers that cannot restart them, such as an MX2000 on firmware 1.1.7.210469, where it always failed; remove it from dashboards and automations. The button of the primary node stays
+
+### Fixed
+
+- A child node has a **Reboot** button only when the router advertises the matching service (`core/Core8`), the same rule as in the Linksys app
+
 ## [4.2.1] - 2026-12-24
 
 ### Added
@@ -578,7 +593,8 @@ First stable release.
 - `reboot_node` and `refresh_now` actions, redacted diagnostics, repair issue for locked admin accounts.
 - Emulated JNAP router test harness (router mode, bridge mode, self-signed HTTPS, failure modes).
 
-[Unreleased]: https://github.com/nt-home/ha-linksys-routers/compare/v4.2.1...HEAD
+[Unreleased]: https://github.com/nt-home/ha-linksys-routers/compare/v4.2.2...HEAD
+[4.2.2]: https://github.com/nt-home/ha-linksys-routers/compare/v4.2.1...v4.2.2
 [4.2.1]: https://github.com/nt-home/ha-linksys-routers/compare/v4.2.0...v4.2.1
 [4.2.0]: https://github.com/nt-home/ha-linksys-routers/compare/v4.1.2...v4.2.0
 [4.1.2]: https://github.com/nt-home/ha-linksys-routers/compare/v4.1.1...v4.1.2
