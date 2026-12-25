@@ -4,6 +4,18 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [4.2.3] - 2026-12-25
+
+### Changed
+
+- Dependabot skips major `habluetooth` updates until the test plugin supports them
+- Updated mypy to 2.5.0 and pylint to 4.2.1 for the test tooling
+- Changed the version to 4.2.3 in `manifest.json` and `pyproject.toml`; the minimum Home Assistant version stays 2026.11
+
+### Fixed
+
+- Pinned `habluetooth` to 7.2.1 to match `pytest-homeassistant`; version 10.0.1 removed the function the test fixture patches, so every test errored on `main`
+
 ## [4.2.2] - 2026-12-24
 
 ### Changed
@@ -593,7 +605,8 @@ First stable release.
 - `reboot_node` and `refresh_now` actions, redacted diagnostics, repair issue for locked admin accounts.
 - Emulated JNAP router test harness (router mode, bridge mode, self-signed HTTPS, failure modes).
 
-[Unreleased]: https://github.com/nt-home/ha-linksys-routers/compare/v4.2.2...HEAD
+[Unreleased]: https://github.com/nt-home/ha-linksys-routers/compare/v4.2.3...HEAD
+[4.2.3]: https://github.com/nt-home/ha-linksys-routers/compare/v4.2.2...v4.2.3
 [4.2.2]: https://github.com/nt-home/ha-linksys-routers/compare/v4.2.1...v4.2.2
 [4.2.1]: https://github.com/nt-home/ha-linksys-routers/compare/v4.2.0...v4.2.1
 [4.2.0]: https://github.com/nt-home/ha-linksys-routers/compare/v4.1.2...v4.2.0
