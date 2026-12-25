@@ -8,3 +8,8 @@ updates:
     directories: ["/", "/.github"]
     schedule:
       interval: weekly
+    ignore:
+      # pytest-homeassistant pins habluetooth 7.x and patches habluetooth.util.recover_adapter,
+      # which 10.x removed; every test errored on main with 10.0.1.
+      - dependency-name: "habluetooth"
+        update-types: ["version-update:semver-major"]
