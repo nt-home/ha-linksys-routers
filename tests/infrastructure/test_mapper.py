@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -9,6 +10,7 @@ import pytest
 
 from custom_components.ha_linksys_routers.domain.models import (
     NetworkMode,
+    Node,
     NodeRole,
     RadioChannel,
 )
@@ -668,6 +670,63 @@ def test_selected_channels_hostile(bad: Any) -> None:
 def test_selected_channels_are_capped() -> None:
     """An endless radio list is cut off."""
     assert len(_channels(*[{"band": "5GHz", "channel": 36}] * 500)) == 8
+
+
+HEARD_DEVICES = {
+    "devices": [
+        {
+            "deviceID": "n",
+            "nodeType": "Slave",
+            "knownMACAddresses": ["00:11:22:33:44:55"],
+        },
+        {"deviceID": "client", "knownMACAddresses": ["00:11:22:33:44:66"]},
+    ]
+}
+
+
+def _heard(*items: Any) -> dict[str, tuple[RadioChannel, ...]]:
+    output = {"nodeNeighborDevices": [{"deviceUUID": "w", "neighborNodes": [*items]}]}
+    return mapper.map_heard_channels(output, HEARD_DEVICES)
+
+
+def _sighting(channel: Any, mac: Any = "00:11:22:33:44:55") -> dict[str, Any]:
+    return {"macAddress": mac, "channel": channel}
+
+
+def test_heard_channels_match_a_node_by_its_address() -> None:
+    """The first byte differs per radio; clients and strangers do not count."""
+    assert _heard(
+        _sighting(7),
+        _sighting(44, "02:11:22:33:44:55"),
+        _sighting(1, "00:11:22:33:44:66"),
+        _sighting(1, "00:11:22:33:44:77"),
+    ) == {"n": (RadioChannel("2.4GHz", 7), RadioChannel("5GHz", 44))}
+
+
+def test_heard_channels_that_disagree_are_left_out() -> None:
+    """Two channels on one band cannot both be right."""
+    assert _heard(_sighting(7), _sighting(44), _sighting(36)) == {
+        "n": (RadioChannel("2.4GHz", 7),)
+    }
+
+
+@pytest.mark.parametrize(
+    "bad", [*(h for h in HOSTILE if h != 1), 0, 20, 178, -1, float("nan"), 10**400]
+)
+def test_heard_channels_hostile(bad: Any) -> None:
+    """Bad lists, addresses and numbers never become a channel."""
+    assert _heard(_sighting(bad), _sighting(7, bad), bad) == {}
+    assert mapper.map_heard_channels({"nodeNeighborDevices": bad}, HEARD_DEVICES) == {}
+    assert mapper.map_heard_channels({}, {"devices": [bad]}) == {}
+
+
+def test_heard_channels_are_not_used_beside_a_6_ghz_radio() -> None:
+    """A number such as 5 may be 2.4 or 6 GHz there, so nothing is guessed."""
+    node = Node("n", "S", "Office", "MX", NodeRole.CHILD, online=True)
+    heard = {"n": (RadioChannel("2.4GHz", 5),)}
+    assert mapper.with_heard_channels((node,), heard)[0].heard_channels == heard["n"]
+    tri_band = replace(node, device_id="p", channels=(RadioChannel("6GHz", 5),))
+    assert mapper.with_heard_channels((node, tri_band), heard) == (node, tri_band)
 
 
 def test_speed_test_none_when_nothing_usable() -> None:

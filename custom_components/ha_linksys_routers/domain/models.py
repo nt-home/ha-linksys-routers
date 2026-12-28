@@ -91,7 +91,10 @@ class Backhaul:
 
 
 # Wi-Fi bands as the router names them.
-WIFI_BANDS = ("2.4GHz", "5GHz", "6GHz")
+BAND_2_4_GHZ = "2.4GHz"
+BAND_5_GHZ = "5GHz"
+BAND_6_GHZ = "6GHz"
+WIFI_BANDS = (BAND_2_4_GHZ, BAND_5_GHZ, BAND_6_GHZ)
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,6 +131,8 @@ class Node:
     backhaul: Backhaul | None = None
     # Empty while the router does not report the channels of this node.
     channels: tuple[RadioChannel, ...] = ()
+    # What other nodes hear of this one, read only when ``channels`` is empty.
+    heard_channels: tuple[RadioChannel, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -286,4 +291,20 @@ class HubSnapshot:
         """Return True when the hub can restart the node: itself, or a child."""
         return node.role is NodeRole.PRIMARY or self.identity.offers(
             SERVICE_CHILD_REBOOT
+        )
+
+    def radios_of(self, node: Node) -> tuple[tuple[str, int], ...]:
+        """Return the band and index of each radio the node is known to have.
+
+        A hub can leave an online node, or one of its radios, out of its channel
+        list. Nodes of one model have the same radios, so the radios that any
+        node of that model reports count for every one of them.
+        """
+        return tuple(
+            dict.fromkeys(
+                (radio.band, radio.index)
+                for other in (node, *self.nodes)
+                if other.model == node.model
+                for radio in (*other.channels, *other.heard_channels)
+            )
         )

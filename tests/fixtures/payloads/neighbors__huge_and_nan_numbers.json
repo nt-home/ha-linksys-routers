@@ -1,0 +1,27 @@
+{
+  "mapper": "map_heard_channels",
+  "output": {
+    "nodeNeighborDevices": [
+      {
+        "deviceUUID": "node-1",
+        "neighborNodes": [
+          { "macAddress": "00:11:22:33:44:55", "channel": NaN },
+          { "macAddress": "00:11:22:33:44:55", "channel": 1e999 },
+          { "macAddress": "<script>", "channel": 36 },
+          { "macAddress": ["00:11:22:33:44:55"], "channel": { "value": 36 } }
+        ]
+      }
+    ]
+  },
+  "extra_args": [
+    {
+      "devices": [
+        {
+          "deviceID": "node-2",
+          "nodeType": "Slave",
+          "knownMACAddresses": ["00:11:22:33:44:55", null, 7]
+        }
+      ]
+    }
+  ]
+}

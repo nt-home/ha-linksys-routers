@@ -22,8 +22,10 @@ from pytest_homeassistant.common import MockConfigEntry, async_capture_events
 from custom_components.ha_linksys_routers.const import DOMAIN, EVENT_BUS_NAME
 from custom_components.ha_linksys_routers.coordinator import LinksysCoordinator
 from tests.emulator.server import (
+    BASE,
     PRIMARY_SERIAL,
     Emulator,
+    neighbor_scan,
     node_device,
     selected_channels,
 )
@@ -35,6 +37,9 @@ BETTER = [
     selected_channels("node-3", 6, 100),
 ]
 LOW = "sensor.living_room_mesh_channel_2_4_ghz"
+OFFICE_LOW = "sensor.office_mesh_channel_2_4_ghz"
+OFFICE_HIGH = "sensor.office_mesh_channel_5_ghz"
+NEIGHBORS = "nodes/diagnostics/GetNodeNeighborInfo"
 HIGH = "sensor.living_room_mesh_channel_5_ghz"
 
 
@@ -132,6 +137,135 @@ async def test_sensors_appear_when_channels_are_reported_later(
     emulator.finish_scan()
     await _refresh(hass, coordinator, 2)
     assert hass.states.get(HIGH).state == "40"
+
+
+async def test_node_left_out_by_the_router_shows_unknown_channels(
+    hass: HomeAssistant, mock_entry: MockConfigEntry, emulator: Emulator
+) -> None:
+    """An online node missing from the channel list has sensors, not a gap."""
+    channels = list(emulator.channels)
+    emulator.channels = [c for c in channels if c["deviceID"] != "node-3"]
+    coordinator = await _setup(hass, mock_entry)
+    office = [f"sensor.office_mesh_channel_{band}_ghz" for band in ("2_4", "5")]
+    assert [hass.states.get(e).state for e in office] == ["unknown", "unknown"]
+    assert hass.states.get("sensor.office_availability").state == "online"
+    emulator.channels = channels
+    await _refresh(hass, coordinator)
+    assert [hass.states.get(e).state for e in office] == ["2", "36"]
+
+
+def _leave_out_office(emulator: Emulator) -> None:
+    """Reproduce the live fault: the router lists every node but one."""
+    emulator.services.append(f"{BASE}nodes/diagnostics/Diagnostics2")
+    emulator.channels = [c for c in emulator.channels if c["deviceID"] != "node-3"]
+    emulator.neighbors = [
+        neighbor_scan("node-1", ("00:11:22:33:44:33", 7), ("02:11:22:33:44:33", 44)),
+        neighbor_scan("node-2", ("00:11:22:33:44:33", 7), ("00:11:22:33:44:78", 48)),
+    ]
+
+
+async def test_node_left_out_shows_the_channels_other_nodes_hear(
+    hass: HomeAssistant, mock_entry: MockConfigEntry, emulator: Emulator
+) -> None:
+    """The neighbour scan fills in for the router, also during a scan."""
+    channels = list(emulator.channels)
+    _leave_out_office(emulator)
+    coordinator = await _setup(hass, mock_entry)
+    assert hass.states.get(OFFICE_LOW).state == "7"
+    assert hass.states.get(OFFICE_HIGH).state == "44"
+    assert hass.states.get(HIGH).state == "40"
+    emulator.scan_running = True
+    await _refresh(hass, coordinator, 2)
+    assert hass.states.get(OFFICE_HIGH).state == "44"
+    # The router's own report wins as soon as there is one.
+    emulator.finish_scan(channels)
+    await _refresh(hass, coordinator)
+    assert hass.states.get(OFFICE_LOW).state == "2"
+    assert hass.states.get(OFFICE_HIGH).state == "36"
+
+
+async def test_heard_channels_do_not_hold_up_a_channel_scan(
+    hass: HomeAssistant, mock_entry: MockConfigEntry, emulator: Emulator
+) -> None:
+    """A waiting action ends although the neighbour scan lost the node."""
+    _leave_out_office(emulator)
+    coordinator = await _setup(hass, mock_entry)
+    task = hass.async_create_background_task(
+        coordinator.async_start_channel_scan(wait_timeout=60), "channel wait"
+    )
+    await _until(lambda: coordinator._waiting and emulator.scan_running)
+    await coordinator.async_refresh()
+    emulator.neighbors = []
+    emulator.finish_scan()
+    await _refresh(hass, coordinator, 2)
+    await asyncio.wait_for(task, 5)
+    assert hass.states.get(OFFICE_HIGH).state == "unknown"
+
+
+async def test_neighbour_scan_is_read_only_when_a_node_is_left_out(
+    hass: HomeAssistant, mock_entry: MockConfigEntry, emulator: Emulator
+) -> None:
+    """A complete channel list, or an offline node, costs no extra request."""
+    emulator.services.append(f"{BASE}nodes/diagnostics/Diagnostics2")
+    coordinator = await _setup(hass, mock_entry)
+    office = next(d for d in emulator.devices if d["deviceID"] == "node-3")
+    office["connections"] = []
+    emulator.channels = [c for c in emulator.channels if c["deviceID"] != "node-3"]
+    await _refresh(hass, coordinator)
+    assert NEIGHBORS not in [c[0] for c in emulator.calls]
+
+
+async def test_refused_neighbour_scan_leaves_the_channel_unknown(
+    hass: HomeAssistant, mock_entry: MockConfigEntry, emulator: Emulator
+) -> None:
+    """An unknown action is asked once and never breaks a refresh."""
+    _leave_out_office(emulator)
+    emulator.unknown_actions.add(f"{BASE}{NEIGHBORS}")
+    coordinator = await _setup(hass, mock_entry)
+    await _refresh(hass, coordinator, 2)
+    assert coordinator.last_update_success
+    assert hass.states.get(OFFICE_HIGH).state == "unknown"
+    assert [c[0] for c in emulator.calls].count(NEIGHBORS) == 1
+
+
+async def test_failing_neighbour_scan_is_asked_again(
+    hass: HomeAssistant,
+    mock_entry: MockConfigEntry,
+    emulator: Emulator,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Any other error leaves the channel unknown until the next refresh."""
+    _leave_out_office(emulator)
+    answer = emulator._a_nodes_diagnostics_GetNodeNeighborInfo
+    name = "_a_nodes_diagnostics_GetNodeNeighborInfo"
+    monkeypatch.setattr(emulator, name, lambda: {"result": "ErrorBusy"})
+    coordinator = await _setup(hass, mock_entry)
+    assert coordinator.last_update_success
+    assert hass.states.get(OFFICE_HIGH).state == "unknown"
+    monkeypatch.setattr(emulator, name, answer)
+    await _refresh(hass, coordinator)
+    assert hass.states.get(OFFICE_HIGH).state == "44"
+
+
+async def test_radio_left_out_by_the_router_shows_an_unknown_channel(
+    hass: HomeAssistant, mock_entry: MockConfigEntry, emulator: Emulator
+) -> None:
+    """A radio on "automatic" (channel 0) has a sensor without a value."""
+    emulator.channels[2] = selected_channels("node-3", 2, 0)
+    await _setup(hass, mock_entry)
+    assert hass.states.get("sensor.office_mesh_channel_2_4_ghz").state == "2"
+    assert hass.states.get("sensor.office_mesh_channel_5_ghz").state == "unknown"
+
+
+async def test_radios_of_another_model_are_not_assumed(
+    hass: HomeAssistant, mock_entry: MockConfigEntry, emulator: Emulator
+) -> None:
+    """A node of another model, left out by the router, gets no made-up radio."""
+    emulator.channels = [c for c in emulator.channels if c["deviceID"] != "node-3"]
+    office = next(d for d in emulator.devices if d["deviceID"] == "node-3")
+    office["model"]["modelNumber"] = "WHW03"
+    await _setup(hass, mock_entry)
+    assert hass.states.get("sensor.office_mesh_channel_5_ghz") is None
 
 
 async def test_channels_are_kept_during_a_scan_and_unknown_when_gone(

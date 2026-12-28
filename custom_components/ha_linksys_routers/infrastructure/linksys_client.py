@@ -49,6 +49,7 @@ ACTION_DEVICE_MODE = f"{JNAP_BASE}nodes/smartmode/GetDeviceMode"
 ACTION_GET_DEVICES = f"{JNAP_BASE}devicelist/GetDevices"
 ACTION_WAN_STATUS = f"{JNAP_BASE}router/GetWANStatus"
 ACTION_BACKHAUL = f"{JNAP_BASE}nodes/diagnostics/GetBackhaulInfo"
+ACTION_NEIGHBORS = f"{JNAP_BASE}nodes/diagnostics/GetNodeNeighborInfo"
 ACTION_WIRELESS_CONNECTIONS = (
     f"{JNAP_BASE}nodes/networkconnections/GetNodesWirelessNetworkConnections"
 )
@@ -73,6 +74,7 @@ ACTION_DFS_SETTINGS = f"{JNAP_BASE}wirelessap/GetDFSSettings"
 ACTION_DFS_SET = f"{JNAP_BASE}wirelessap/SetDFSSettings"
 # Services that must be advertised before the optional reads above are sent.
 SERVICE_ROUTER = "router/Router"
+SERVICE_DIAGNOSTICS = "nodes/diagnostics/Diagnostics"
 SERVICE_GUEST = "guestnetwork/GuestNetwork"
 SERVICE_UPNP = "routerupnp/RouterUPnP"
 SERVICE_DFS = "wirelessap/DynamicFrequencySelection"
@@ -183,6 +185,8 @@ class LinksysClient:
             nodes = mapper.with_channels(
                 nodes, mapper.map_selected_channels(scan_resp.output)
             )
+            if mapper.map_channel_scan(scan_resp.output) is False:
+                nodes = await self._heard_channels(identity, nodes, devices_resp.output)
         return FastSnapshot(
             wan=wan,
             nodes=nodes,
@@ -206,6 +210,29 @@ class LinksysClient:
             _LOGGER.debug("Per-node client counts are unavailable in bridge mode")
             return mapper.with_client_counts(nodes, None)
         return mapper.with_client_counts(nodes, mapper.map_wireless_counts(output))
+
+    async def _heard_channels(
+        self, identity: HubIdentity, nodes: tuple[Node, ...], devices: Mapping[str, Any]
+    ) -> tuple[Node, ...]:
+        """Look up online nodes missing from the channel list in the neighbour scan.
+
+        Sent on its own and only when needed: the router aborts the rest of a
+        transaction after an action it refuses.
+        """
+        action = self._optional(identity, ACTION_NEIGHBORS, SERVICE_DIAGNOSTICS)
+        if action is None or all(n.channels or not n.online for n in nodes):
+            return nodes
+        try:
+            output = await self._transport.async_call(action.action)
+        except UnknownActionError:
+            self._unsupported.add(action.action)
+            return nodes
+        except LinksysError:
+            _LOGGER.debug("The neighbour scan is unavailable")
+            return nodes
+        return mapper.with_heard_channels(
+            nodes, mapper.map_heard_channels(output, devices)
+        )
 
     async def async_fetch_slow(self, identity: HubIdentity) -> SlowSnapshot:
         """Fetch firmware status, system statistics and hub settings."""

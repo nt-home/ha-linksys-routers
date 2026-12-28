@@ -325,7 +325,11 @@ class LinksysCoordinator(DataUpdateCoordinator[HubSnapshot]):
             return fast.nodes
         known = self.data.node_by_serial
         return tuple(
-            replace(n, channels=known[n.serial].channels)
+            replace(
+                n,
+                channels=known[n.serial].channels,
+                heard_channels=known[n.serial].heard_channels,
+            )
             if not n.channels and n.serial in known
             else n
             for n in fast.nodes

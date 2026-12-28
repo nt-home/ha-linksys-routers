@@ -90,6 +90,7 @@ async def async_get_config_entry_diagnostics(
                 "online": n.online,
                 "firmware": n.firmware,
                 "channels": [radio.channel for radio in n.channels],
+                "heard_channels": [radio.channel for radio in n.heard_channels],
                 "backhaul": n.backhaul.connection_type if n.backhaul else None,
             }
             for n in snapshot.nodes
