@@ -4,6 +4,22 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [4.2.4] - 2026-12-28
+
+### Added
+
+- Channels heard by other nodes, per node, in the diagnostics download
+- Tests for a node or radio that the router leaves out of its channel list, and a hostile neighbour scan payload
+
+### Changed
+
+- Changed the version to 4.2.4 in `manifest.json` and `pyproject.toml`; the minimum Home Assistant version stays 2026.11
+
+### Fixed
+
+- An online node that the router leaves out of its channel list, such as an MX2000 child node with a wired backhaul, had no **Mesh channel** sensors; they now show the channel other nodes hear it on, or `unknown` when none does
+- A single radio without a reported channel now has a sensor that is `unknown` instead of no sensor
+
 ## [4.2.2] - 2026-12-24
 
 ### Changed
@@ -593,7 +609,8 @@ First stable release.
 - `reboot_node` and `refresh_now` actions, redacted diagnostics, repair issue for locked admin accounts.
 - Emulated JNAP router test harness (router mode, bridge mode, self-signed HTTPS, failure modes).
 
-[Unreleased]: https://github.com/nt-home/ha-linksys-routers/compare/v4.2.2...HEAD
+[Unreleased]: https://github.com/nt-home/ha-linksys-routers/compare/v4.2.4...HEAD
+[4.2.4]: https://github.com/nt-home/ha-linksys-routers/compare/v4.2.2...v4.2.4
 [4.2.2]: https://github.com/nt-home/ha-linksys-routers/compare/v4.2.1...v4.2.2
 [4.2.1]: https://github.com/nt-home/ha-linksys-routers/compare/v4.2.0...v4.2.1
 [4.2.0]: https://github.com/nt-home/ha-linksys-routers/compare/v4.1.2...v4.2.0

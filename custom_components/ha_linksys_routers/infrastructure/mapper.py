@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from ..domain.models import (
+    BAND_2_4_GHZ,
+    BAND_5_GHZ,
+    BAND_6_GHZ,
     LINK_OTHER,
     LINK_STATES,
     WIFI_BANDS,
@@ -35,6 +39,10 @@ _MAX_PORTS = 32
 _MAX_RADIOS = 8
 # The highest Wi-Fi channel number in any band (6 GHz).
 _MAX_CHANNEL = 233
+# The highest 2.4 GHz channel, and the range of 5 GHz channels.
+_MAX_CHANNEL_2_4 = 14
+_CHANNELS_5 = (32, 177)
+_MAC_RE = re.compile(r"[0-9a-f]{2}(?::[0-9a-f]{2}){5}")
 # An uptime beyond this is not a real boot time (and would overflow a date).
 _MAX_UPTIME_SECONDS = 100 * 365 * 24 * 3600
 # Home Assistant accepts no longer entity state.
@@ -473,6 +481,87 @@ def with_channels(
 ) -> tuple[Node, ...]:
     """Add the channels in use to each node; a node not listed keeps none."""
     return tuple(replace(n, channels=channels.get(n.device_id, ())) for n in nodes)
+
+
+def _mac_tail(value: object) -> str | None:
+    """Return a MAC address without its first byte, or None when malformed.
+
+    A node derives the address of a radio from its own by changing the first
+    byte (the "locally administered" bit), so only the rest identifies it.
+    """
+    mac = (_str(value) or "").lower()
+    return mac[3:] if _MAC_RE.fullmatch(mac) else None
+
+
+def _node_macs(device: Mapping[str, Any]) -> list[object]:
+    macs = device.get("knownMACAddresses")
+    return [
+        *(i.get("macAddress") for i in _dicts(device.get("knownInterfaces"))),
+        *(macs[:_MAX_ITEMS] if isinstance(macs, list) else []),
+    ]
+
+
+def _band_of(channel: float | None) -> str | None:
+    """Return the band of a channel number on a mesh without 6 GHz radios."""
+    if channel is None or not channel.is_integer():
+        return None
+    if 1 <= channel <= _MAX_CHANNEL_2_4:
+        return BAND_2_4_GHZ
+    if _CHANNELS_5[0] <= channel <= _CHANNELS_5[1]:
+        return BAND_5_GHZ
+    return None
+
+
+def map_heard_channels(
+    output: Mapping[str, Any], devices: Mapping[str, Any]
+) -> dict[str, tuple[RadioChannel, ...]]:
+    """Map GetNodeNeighborInfo to the channels each node is heard on.
+
+    ``devices`` is the GetDevices answer, which tells whose address was heard.
+    A band heard on two channels is left out: one of them is out of date, or
+    the node has two radios that cannot be told apart.
+    """
+    owners = {
+        tail: device_id
+        for device in _dicts(devices.get("devices"))
+        if _is_node(device) and (device_id := _str(device.get("deviceID")))
+        for mac in _node_macs(device)
+        if (tail := _mac_tail(mac))
+    }
+    heard: dict[str, dict[str, set[int]]] = {}
+    for witness in _dicts(output.get("nodeNeighborDevices")):
+        for item in _dicts(witness.get("neighborNodes")):
+            owner = owners.get(_mac_tail(item.get("macAddress")) or "")
+            number = _num(item.get("channel"))
+            band = _band_of(number)
+            if owner is not None and number is not None and band is not None:
+                heard.setdefault(owner, {}).setdefault(band, set()).add(int(number))
+    return {
+        owner: tuple(
+            RadioChannel(band, *bands[band])
+            for band in (BAND_2_4_GHZ, BAND_5_GHZ)
+            if len(bands.get(band, ())) == 1
+        )
+        for owner, bands in heard.items()
+    }
+
+
+def with_heard_channels(
+    nodes: tuple[Node, ...], heard: Mapping[str, tuple[RadioChannel, ...]]
+) -> tuple[Node, ...]:
+    """Add the heard channels to each online node that reports none itself.
+
+    The neighbour scan names no band, and 6 GHz channels use the same numbers
+    as the others, so nothing is added on a mesh with a 6 GHz radio.
+    """
+    if any(r.band == BAND_6_GHZ for n in nodes for r in n.channels):
+        return nodes
+    return tuple(
+        n
+        if n.channels or not n.online
+        else replace(n, heard_channels=heard.get(n.device_id, ()))
+        for n in nodes
+    )
 
 
 def _timestamp(value: object) -> datetime | None:

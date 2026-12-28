@@ -417,7 +417,9 @@ class LinksysPortSensor(LinksysEntity, SensorEntity):
 class LinksysChannelSensor(LinksysEntity, SensorEntity):
     """The Wi-Fi channel number one radio of a node uses, for example 11 or 44.
 
-    It has no state class: an average of channel numbers means nothing.
+    A node the router leaves out of its channel list shows the channel other
+    nodes hear it on. It has no state class: an average of channel numbers means
+    nothing.
     """
 
     _attr_entity_category = EntityCategory.DIAGNOSTIC
@@ -446,7 +448,7 @@ class LinksysChannelSensor(LinksysEntity, SensorEntity):
         return next(
             (
                 radio.channel
-                for radio in node.channels
+                for radio in (*node.channels, *node.heard_channels)
                 if (radio.band, radio.index) == (self._band, self._index)
             ),
             None,
@@ -460,7 +462,9 @@ def _async_add_channel_sensors(
     """Create a channel sensor for each radio, once the router reports it.
 
     A router that is scanning, or a node that is still starting, reports its
-    channels later than the node itself, so radios are followed one by one.
+    channels later than the node itself, so radios are followed one by one. A
+    node the router leaves out gets the radios of its model, which are unknown
+    unless another node hears them.
     """
     coordinator = entry.runtime_data
     known: set[tuple[str, str, int]] = set()
@@ -473,8 +477,8 @@ def _async_add_channel_sensors(
         new = [
             key
             for node in nodes_of_hub(entry)
-            for radio in node.channels
-            if (key := (node.serial, radio.band, radio.index)) not in known
+            for band, index in coordinator.data.radios_of(node)
+            if (key := (node.serial, band, index)) not in known
         ]
         if new:
             known.update(new)

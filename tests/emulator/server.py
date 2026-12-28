@@ -79,6 +79,18 @@ def selected_channels(
     }
 
 
+def neighbor_scan(device_id: str, *heard: tuple[str, int]) -> dict[str, Any]:
+    """Build a GetNodeNeighborInfo entry (shape from a live capture)."""
+    return {
+        "deviceUUID": device_id,
+        "nodeMode": "Slave",
+        "neighborNodes": [
+            {"macAddress": mac, "channel": channel, "ssid": "example", "rssi": 43}
+            for mac, channel in heard
+        ],
+    }
+
+
 PUBLIC_ACTIONS = frozenset(
     {"core/GetDeviceInfo", "nodes/smartmode/GetDeviceMode", "router/GetWANStatus"}
 )
@@ -96,6 +108,7 @@ class Emulator:
     firmware: list[dict[str, Any]] = field(default_factory=list)
     uptime_seconds: int = 3600
     wireless: list[dict[str, Any]] = field(default_factory=list)
+    neighbors: list[dict[str, Any]] = field(default_factory=list)
     locked: bool = False
     mode: str = "master"
     unknown_actions: set[str] = field(default_factory=set)
@@ -249,6 +262,9 @@ class Emulator:
 
     def _a_nodes_diagnostics_GetBackhaulInfo(self) -> dict[str, Any]:
         return {"result": "OK", "output": {"backhaulDevices": self.backhaul}}
+
+    def _a_nodes_diagnostics_GetNodeNeighborInfo(self) -> dict[str, Any]:
+        return {"result": "OK", "output": {"nodeNeighborDevices": self.neighbors}}
 
     def _a_nodes_networkconnections_GetNodesWirelessNetworkConnections(
         self,
