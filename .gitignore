@@ -11,6 +11,7 @@ __pycache__/
 build/
 develop-eggs/
 dist/
+.sbom-venv/
 downloads/
 eggs/
 .eggs/
@@ -92,8 +93,9 @@ celerybeat.pid
 # SageMath parsed files
 *.sage.py
 
-# Environments
+# Environments and key files
 .env
+*.key
 .venv
 env/
 venv/

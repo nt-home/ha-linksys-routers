@@ -38,14 +38,20 @@ jobs:
         run: mypy custom_components
       - name: Pylint
         run: pylint custom_components
+      - name: Translations match strings
+        run: cmp custom_components/ha_linksys_routers/strings.json custom_components/ha_linksys_routers/translations/en.json
       - name: Tests with coverage
         run: pytest --cov-fail-under=95 --cov-branch
       - name: Layer coverage
         run: coverage report --include="*/domain/*,*/application/*" --fail-under=90
+      - name: Config flow and diagnostics coverage
+        run: coverage report --include="*/config_flow.py,*/diagnostics.py" --fail-under=100
       - name: Security suite
         run: pytest -m security --no-cov
       - name: Performance and soak suite
         run: pytest -m "perf or soak" --no-cov
+      - name: Event-loop blocking check
+        run: python -X dev -m pytest --no-cov
       - name: Dependency advisory scan
         # EXC-06 in SECURITY.md: orjson 3.13.0 has no fixed release; review by 2027-01-15.
         # EXC-07 in SECURITY.md: pillow 13.0.0 has no fixed release; review by 2027-01-15.
@@ -56,3 +62,25 @@ jobs:
           --ignore-vuln PYSEC-2026-4405
           --ignore-vuln PYSEC-2026-4406
           --ignore-vuln CVE-2026-137940
+      - name: Advisory scan of the runtime requirements
+        run: |
+          python3 -c "import json;print('\n'.join(json.load(open('custom_components/ha_linksys_routers/manifest.json'))['requirements']))" > runtime-requirements.txt
+          pip-audit -r runtime-requirements.txt
+
+  beta:
+    name: Home Assistant beta (non-blocking)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: Install the test plugin for the Home Assistant beta
+        # The bluetooth extra pins the habluetooth release that the plugin fixtures need.
+        run: pip install --pre "pytest-homeassistant[bluetooth]" pytest-cov
+      - name: Tests against the beta
+        # The deselected test compares the installed plugin with the stable pin.
+        run: pytest --no-cov --deselect tests/test_release.py::test_test_plugin_matches_home_assistant

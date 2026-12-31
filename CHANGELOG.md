@@ -4,6 +4,30 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [4.2.5] - 2026-12-31
+
+### Added
+
+- Permission rules for Claude Code in `.claude/settings.json`: a push, tag or release needs a confirmation, and key and `.env` files cannot be read
+- CI checks for identical translation files, full coverage of the config flow and diagnostics, blocking calls on the event loop and advisories in the runtime requirements, and a non-blocking job against the Home Assistant beta
+
+### Changed
+
+- `CLAUDE.md` is now `AGENTS.md`, rewritten for this integration, so other coding agents can read it too
+- A pull request needs no approval from a second person while the project has one maintainer; `main` requires the CI, hassfest and HACS checks instead (Decision D-20)
+- hassfest and the HACS validation run every night and on demand instead of once a week
+- Changed the version to 4.2.5 in `manifest.json` and `pyproject.toml`; the minimum Home Assistant version stays 2026.11
+
+### Fixed
+
+- The technical requirements document has its intended name again, without a doubled `.md` ending, so every reference to it opens
+- The 4.2.3 section, which 4.2.4 had dropped from this changelog
+- Three options flow tests use a config entry in the current format, because Home Assistant 2027.1 refuses the options of an entry that is not migrated
+
+### Security
+
+- Secret scanning with push protection is on for the repository, and git ignores `*.key` files
+
 ## [4.2.4] - 2026-12-28
 
 ### Added
@@ -19,6 +43,18 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 - An online node that the router leaves out of its channel list, such as an MX2000 child node with a wired backhaul, had no **Mesh channel** sensors; they now show the channel other nodes hear it on, or `unknown` when none does
 - A single radio without a reported channel now has a sensor that is `unknown` instead of no sensor
+
+## [4.2.3] - 2026-12-25
+
+### Changed
+
+- Dependabot skips major `habluetooth` updates until the test plugin supports them
+- Updated mypy to 2.5.0 and pylint to 4.2.1 for the test tooling
+- Changed the version to 4.2.3 in `manifest.json` and `pyproject.toml`; the minimum Home Assistant version stays 2026.11
+
+### Fixed
+
+- Pinned `habluetooth` to 7.2.1 to match `pytest-homeassistant`; version 10.0.1 removed the function the test fixture patches, so every test errored on `main`
 
 ## [4.2.2] - 2026-12-24
 
@@ -609,8 +645,10 @@ First stable release.
 - `reboot_node` and `refresh_now` actions, redacted diagnostics, repair issue for locked admin accounts.
 - Emulated JNAP router test harness (router mode, bridge mode, self-signed HTTPS, failure modes).
 
-[Unreleased]: https://github.com/nt-home/ha-linksys-routers/compare/v4.2.4...HEAD
-[4.2.4]: https://github.com/nt-home/ha-linksys-routers/compare/v4.2.2...v4.2.4
+[Unreleased]: https://github.com/nt-home/ha-linksys-routers/compare/v4.2.5...HEAD
+[4.2.5]: https://github.com/nt-home/ha-linksys-routers/compare/v4.2.4...v4.2.5
+[4.2.4]: https://github.com/nt-home/ha-linksys-routers/compare/v4.2.3...v4.2.4
+[4.2.3]: https://github.com/nt-home/ha-linksys-routers/compare/v4.2.2...v4.2.3
 [4.2.2]: https://github.com/nt-home/ha-linksys-routers/compare/v4.2.1...v4.2.2
 [4.2.1]: https://github.com/nt-home/ha-linksys-routers/compare/v4.2.0...v4.2.1
 [4.2.0]: https://github.com/nt-home/ha-linksys-routers/compare/v4.1.2...v4.2.0
