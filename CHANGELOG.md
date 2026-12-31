@@ -4,6 +4,23 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 ## [Unreleased]
 
+## [4.2.6] - 2026-12-31
+
+### Added
+
+- Test that `hacs.json` names the archive that the release workflow publishes
+
+### Changed
+
+- The Marketplace and HACS install the attested `ha_linksys_routers.zip` of the release instead of the source files (`zip_release` in `hacs.json`)
+- Repeated config flow texts in `strings.json` are references, as hassfest asks; the displayed texts stay the same
+- Ruff checks docstrings (rule family `D`), and every module, class and function has one
+- Changed the version to 4.2.6 in `manifest.json` and `pyproject.toml`; the minimum Home Assistant version stays 2026.11
+
+### Security
+
+- Private vulnerability reporting is on for the repository, as `SECURITY.md` describes
+
 ## [4.2.5] - 2026-12-31
 
 ### Added
@@ -645,7 +662,8 @@ First stable release.
 - `reboot_node` and `refresh_now` actions, redacted diagnostics, repair issue for locked admin accounts.
 - Emulated JNAP router test harness (router mode, bridge mode, self-signed HTTPS, failure modes).
 
-[Unreleased]: https://github.com/nt-home/ha-linksys-routers/compare/v4.2.5...HEAD
+[Unreleased]: https://github.com/nt-home/ha-linksys-routers/compare/v4.2.6...HEAD
+[4.2.6]: https://github.com/nt-home/ha-linksys-routers/compare/v4.2.5...v4.2.6
 [4.2.5]: https://github.com/nt-home/ha-linksys-routers/compare/v4.2.4...v4.2.5
 [4.2.4]: https://github.com/nt-home/ha-linksys-routers/compare/v4.2.3...v4.2.4
 [4.2.3]: https://github.com/nt-home/ha-linksys-routers/compare/v4.2.2...v4.2.3

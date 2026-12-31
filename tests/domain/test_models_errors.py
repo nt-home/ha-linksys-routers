@@ -45,7 +45,7 @@ def _snapshot(nodes: tuple[Node, ...], mode: NetworkMode = NetworkMode.ROUTER):
 
 
 def test_snapshot_mode_and_primary() -> None:
-    """mode comes from WAN; primary picks the primary-role node."""
+    """Mode comes from WAN; primary picks the primary-role node."""
     child = _node("C1", NodeRole.CHILD)
     primary = _node("P1", NodeRole.PRIMARY)
     snap = _snapshot((child, primary), NetworkMode.BRIDGE)
@@ -54,7 +54,7 @@ def test_snapshot_mode_and_primary() -> None:
 
 
 def test_snapshot_primary_absent() -> None:
-    """primary is None without a primary node."""
+    """Primary is None without a primary node."""
     assert _snapshot((_node("C1", NodeRole.CHILD),)).primary is None
     assert _snapshot(()).primary is None
 

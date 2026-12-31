@@ -47,6 +47,7 @@ def validate_host(raw: str) -> str:
     Raises:
         InvalidHostError: If the value is a URL, contains forbidden parts, or is a
             loopback, unspecified, multicast or link-local address.
+
     """
     host = raw.strip()
     if not host:
@@ -80,6 +81,7 @@ def validate_port(port: int | None, *, use_ssl: bool) -> int:
 
     Raises:
         InvalidHostError: If the port is outside 1-65535.
+
     """
     if port is None:
         return 443 if use_ssl else 80

@@ -38,8 +38,6 @@ jobs:
         run: mypy custom_components
       - name: Pylint
         run: pylint custom_components
-      - name: Translations match strings
-        run: cmp custom_components/ha_linksys_routers/strings.json custom_components/ha_linksys_routers/translations/en.json
       - name: Tests with coverage
         run: pytest --cov-fail-under=95 --cov-branch
       - name: Layer coverage

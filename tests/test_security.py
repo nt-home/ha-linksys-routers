@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from collections.abc import AsyncGenerator
+from functools import reduce
+from operator import getitem
 from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -81,6 +84,7 @@ CHILD_SERIAL = "12K10M22222222"
 
 
 def test_cipher_round_trip_and_tagging() -> None:
+    """Ciphertext carries its tag and decrypts to the original."""
     cipher = PasswordCipher(generate_key())
     token = cipher.encrypt("s3cret!")
     assert token.startswith(PREFIX)
@@ -92,6 +96,7 @@ def test_cipher_round_trip_and_tagging() -> None:
 
 
 def test_cipher_rejects_wrong_key_plaintext_and_tampering() -> None:
+    """Decryption fails closed for anything but intact ciphertext."""
     token = PasswordCipher(generate_key()).encrypt("pw")
     other = PasswordCipher(generate_key())
     with pytest.raises(SecretUnavailableError):
@@ -109,6 +114,7 @@ def test_cipher_rejects_wrong_key_plaintext_and_tampering() -> None:
 async def test_credentials_key_is_separate_and_private(
     hass: HomeAssistant, hass_storage: dict[str, Any]
 ) -> None:
+    """The key is kept apart from the entry in a private store."""
     token = await async_encrypt_password(hass, PASSWORD)
     assert PASSWORD not in token
     assert STORAGE_KEY in hass_storage
@@ -119,6 +125,7 @@ async def test_credentials_key_is_separate_and_private(
 async def test_decrypt_never_creates_a_key(
     hass: HomeAssistant, hass_storage: dict[str, Any]
 ) -> None:
+    """A failed decryption leaves no new key behind."""
     with pytest.raises(SecretUnavailableError):
         await async_decrypt_password(hass, PREFIX + "abc")
     assert STORAGE_KEY not in hass_storage
@@ -148,6 +155,7 @@ async def test_lost_key_triggers_reauth(
 async def test_migration_encrypts_legacy_plaintext(
     hass: HomeAssistant, emulator: Emulator, entry_data: dict[str, Any]
 ) -> None:
+    """Migration encrypts a password stored as plaintext."""
     legacy = {
         CONF_HOST: "127.0.0.1",
         CONF_PORT: emulator.port,
@@ -171,6 +179,7 @@ async def test_migration_encrypts_legacy_plaintext(
 async def test_migration_keeps_already_encrypted_and_rejects_future(
     hass: HomeAssistant, emulator: Emulator, entry_data: dict[str, Any]
 ) -> None:
+    """Migration keeps ciphertext and refuses a newer entry version."""
     from custom_components.ha_linksys_routers import async_migrate_entry
 
     token = entry_data[CONF_PASSWORD]
@@ -191,6 +200,7 @@ async def test_diagnostics_never_contain_password_or_ciphertext(
     mock_entry: MockConfigEntry,
     hass_client: ClientSessionGenerator,
 ) -> None:
+    """Diagnostics hold neither the password nor its ciphertext."""
     mock_entry.add_to_hass(hass)
     await hass.config_entries.async_setup(mock_entry.entry_id)
     await hass.async_block_till_done()
@@ -208,6 +218,7 @@ async def test_diagnostics_never_contain_password_or_ciphertext(
 async def test_create_client_certificate_verification(
     hass: HomeAssistant, use_ssl: bool, verify: bool, expected: bool
 ) -> None:
+    """The session verifies certificates as the settings say."""
     with patch.object(application.factory, "async_get_clientsession") as session:
         create_client(
             hass, "192.0.2.1", 443, use_ssl=use_ssl, verify_ssl=verify, password="x"
@@ -216,6 +227,7 @@ async def test_create_client_certificate_verification(
 
 
 async def test_create_client_default_does_not_verify(hass: HomeAssistant) -> None:
+    """Verification is off unless it is asked for."""
     with patch.object(application.factory, "async_get_clientsession") as session:
         create_client(hass, "192.0.2.1", 443, use_ssl=True, password="x")
     session.assert_called_once_with(hass, verify_ssl=False)
@@ -240,6 +252,7 @@ def _field_default(form: Any, name: str) -> Any:
 
 
 async def test_form_defaults_ssl_on_verify_off_and_order(hass: HomeAssistant) -> None:
+    """The setup form has the documented defaults and field order."""
     form = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
     assert _field_default(form, CONF_USE_SSL) is True
     assert _field_default(form, CONF_VERIFY_SSL) is False
@@ -280,6 +293,7 @@ async def test_entered_values_are_never_changed_by_the_port(
 async def test_entry_stores_use_ssl_and_verify_as_entered(
     hass: HomeAssistant, emulator: Emulator
 ) -> None:
+    """The entry keeps the SSL choices of the user."""
     _, result = await _user_flow(
         hass,
         {
@@ -298,6 +312,7 @@ async def test_entry_stores_use_ssl_and_verify_as_entered(
 async def test_setup_passes_verify_flag(
     hass: HomeAssistant, emulator: Emulator, entry_data: dict[str, Any]
 ) -> None:
+    """Setup hands the verification choice and password to the client."""
     entry = MockConfigEntry(
         domain=DOMAIN,
         data={**entry_data, CONF_VERIFY_SSL: True},
@@ -314,14 +329,25 @@ async def test_setup_passes_verify_flag(
 
 
 def test_strings_json_mirrors_translations() -> None:
-    """strings.json and translations/en.json must never drift apart."""
+    """en.json is strings.json with every reference written out."""
     base = Path(__file__).parents[1] / "custom_components" / "ha_linksys_routers"
-    assert json.loads((base / "strings.json").read_text()) == json.loads(
-        (base / "translations" / "en.json").read_text()
-    )
+    strings = json.loads((base / "strings.json").read_text())
+    text = (base / "translations" / "en.json").read_text()
+
+    def resolve(value: Any) -> Any:
+        if isinstance(value, dict):
+            return {key: resolve(item) for key, item in value.items()}
+        if match := re.fullmatch(rf"\[%key:component::{DOMAIN}::(.+)%\]", value):
+            return reduce(getitem, match[1].split("::"), strings)
+        return value
+
+    assert resolve(strings) == json.loads(text)
+    # Home Assistant shows the text of en.json as it is.
+    assert "[%key:" not in text
 
 
 def test_credentials_module_has_no_plaintext_defaults() -> None:
+    """The key store has its own storage name."""
     assert credentials.STORAGE_KEY.endswith(".key")
 
 
@@ -354,6 +380,7 @@ async def test_verification_rejects_self_signed_certificate(
 async def test_reconfigure_with_lost_key_asks_for_password(
     hass: HomeAssistant, emulator: Emulator, mock_entry: MockConfigEntry
 ) -> None:
+    """A lost key makes Reconfigure ask for the password."""
     mock_entry.add_to_hass(hass)
     hass.config_entries.async_update_entry(
         mock_entry,

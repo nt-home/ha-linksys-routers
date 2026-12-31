@@ -125,6 +125,7 @@ async def async_decrypt_password(hass: HomeAssistant, stored: str) -> str:
 
     Raises:
         SecretUnavailableError: If the key is missing or the token is invalid.
+
     """
     vault = _vault(hass)
     async with vault.lock:
@@ -156,6 +157,7 @@ async def async_decrypt_connection(
 
     Raises:
         SecretUnavailableError: A value is missing, unreadable or malformed.
+
     """
     plain: dict[str, str] = {}
     for key in SENSITIVE_KEYS:
@@ -198,6 +200,7 @@ def _reencrypted(
 
     Raises:
         SecretUnavailableError: A stored value is unreadable.
+
     """
     return [
         (
@@ -237,6 +240,7 @@ async def async_rotate_key(hass: HomeAssistant) -> None:
 
     Raises:
         SecretUnavailableError: A stored password or the key store is unreadable.
+
     """
     vault = _vault(hass)
     async with vault.lock:
@@ -266,6 +270,7 @@ async def async_maintain_keys(hass: HomeAssistant) -> bool:
 
     Raises:
         SecretUnavailableError: A stored password is unreadable during a rotation.
+
     """
     vault = _vault(hass)
     async with vault.lock:

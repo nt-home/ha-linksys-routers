@@ -77,7 +77,7 @@ def _user_input(emulator: Emulator, **over: Any) -> dict[str, Any]:
 
 
 def _assert_no_secret(result: Any, *secrets: str) -> None:
-    """A non-final flow result must never echo a password."""
+    """Check that a flow result that is not final never echoes a password."""
     text = repr(result)
     for secret in secrets or SECRETS:
         assert secret not in text

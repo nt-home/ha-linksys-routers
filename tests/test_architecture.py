@@ -38,12 +38,14 @@ def _files(layer: str) -> list[Path]:
 
 @pytest.mark.parametrize("layer", ["domain", "infrastructure"])
 def test_inner_layers_never_import_home_assistant(layer: str) -> None:
+    """Domain and infrastructure stay free of Home Assistant."""
     for path in _files(layer):
         bad = [m for m in _imports(path) if m.split(".")[0] == "homeassistant"]
         assert not bad, f"{path.name} imports {bad}"
 
 
 def test_domain_imports_nothing_from_other_layers() -> None:
+    """The domain depends on no other layer."""
     for path in _files("domain"):
         bad = [
             m
@@ -54,6 +56,7 @@ def test_domain_imports_nothing_from_other_layers() -> None:
 
 
 def test_infrastructure_never_imports_application_or_presentation() -> None:
+    """Infrastructure depends only on the domain."""
     allowed = (f"{PACKAGE}.domain", f"{PACKAGE}.infrastructure")
     for path in _files("infrastructure"):
         bad = [
@@ -65,6 +68,7 @@ def test_infrastructure_never_imports_application_or_presentation() -> None:
 
 
 def test_application_never_imports_presentation_or_infrastructure_adapters() -> None:
+    """Only the factory of the application layer reaches the adapters."""
     presentation = {
         f"{PACKAGE}.{p.stem}"
         for p in ROOT.glob("*.py")

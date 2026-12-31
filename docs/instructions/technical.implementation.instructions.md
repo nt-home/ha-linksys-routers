@@ -3042,8 +3042,8 @@ async def test_button_refuses_a_non_administrator(
 
 1. Write `{PACKAGE}/strings.json` with the sections `config`, `options`, `exceptions`, `issues`, `entity` and `services`, using lowercase snake_case keys and no URLs or HTML in values, and add a `data_description` for every config flow field (Home Assistant, "Integration translations", 2026, https://contributors.home-assistant.io/core/integrations/translations/).
 2. Define in `strings.json` an `entity` name for every translation key that an entity uses, such as `temperature` and `refresh`, because the entity identifier derives from it, and define the error keys `invalid_host`, `invalid_auth`, `cannot_connect`, `host_not_found`, `certificate_changed`, `secret_unavailable` and `unknown` for the flow, the exception keys of every `translation_key` used in the code including `certificate_changed`, `host_not_found`, `secret_unavailable` and `wrong_device`, an issue entry for `insecure_transport` and for `certificate_changed` that names the repair path in words, a label and description for `pin_certificate` and `port`, and `sections` with `refresh` and `presence` under `options.step.init`, because every key that the code raises must have text (Home Assistant, "Integration translations", 2026, https://contributors.home-assistant.io/core/integrations/translations/).
-3. Copy the finished file to `{PACKAGE}/translations/en.json` with `cp {PACKAGE}/strings.json {PACKAGE}/translations/en.json`, because custom integrations ship compiled translations and `en.json` is required and complete.
-4. Write out every string in full and use no `[%key:...%]` references, because nothing replaces references in custom integrations.
+3. Write the finished text to `{PACKAGE}/translations/en.json` with every reference written out, because custom integrations ship compiled translations and `en.json` is required and complete.
+4. Use a `[%key:component::{DOMAIN}::...%]` reference in `strings.json` for a flow text that repeats another one, which hassfest asks for, and never in `translations/en.json`, because nothing replaces references in custom integrations.
 5. Write `{PACKAGE}/icons.json` for entities that need their own icon, keyed by the same translation keys.
 6. Place a PNG named `icon.png` in `{PACKAGE}/brand/`, which HACS requires as a brand asset (HACS, "Integrations", 2026, https://www.hacs.xyz/docs/publish/integration/).
 7. Write `README.md` with these sections: what the integration connects to, installation, every configuration and options field, supported and unsupported devices, how and how often data is updated, entities and actions, known limitations, troubleshooting, removal, the security and privacy statement and the support period.
@@ -3067,9 +3067,9 @@ PY
 
 > Assumption: The manifest key `quality_scale` is added only after hassfest passes for the tier claimed, because this document did not verify how hassfest treats that key in a custom repository, and the question is recorded as OPEN-04.
 
-**Verification check.** Run `cmp custom_components/example_device/strings.json custom_components/example_device/translations/en.json && python3 -c "import yaml;print(len(yaml.safe_load(open('custom_components/example_device/quality_scale.yaml'))['rules']))"`.
+**Verification check.** Run `pytest -k strings_json_mirrors --no-cov && python3 -c "import yaml;print(len(yaml.safe_load(open('custom_components/example_device/quality_scale.yaml'))['rules']))"`.
 
-**Expected outcome.** `cmp` prints nothing because the two files are identical, and the command then prints `54`, which is the number of rules in the scale.
+**Expected outcome.** The test passes because `en.json` is `strings.json` with every reference written out, and the command then prints `54`, which is the number of rules in the scale.
 
 **On failure.** Correct the rule names to match the published list exactly, because hassfest rejects unknown or missing rules.
 
@@ -3678,7 +3678,7 @@ def test_corpus_payloads_never_map(path: Path) -> None:
 | IU-09 | Every flow step and error path ends in a final result and a pin is stored only when asked            | `pytest tests/test_config_flow.py --no-cov` passes and `coverage report --include="*/config_flow.py" --fail-under=100` exits 0 |
 | IU-10 | Setup, unload, migration and removal behave as specified and a changed certificate is refused        | `pytest tests/test_init.py --no-cov` passes                                                                                    |
 | IU-11 | Entities have stable unique identifiers, show the snapshot and obey the administrator guard          | `pytest tests/test_sensor.py tests/test_button.py tests/test_device_tracker.py --no-cov` passes                                |
-| IU-12 | `strings.json` equals `translations/en.json` and `quality_scale.yaml` lists 54 rules                 | The IU-12 verification command prints `54`                                                                                     |
+| IU-12 | `en.json` is `strings.json` written out and `quality_scale.yaml` lists 54 rules                      | The IU-12 verification command prints `54`                                                                                     |
 | IU-13 | Layer imports point inward and coverage meets the three targets                                      | `pytest tests/test_architecture.py --no-cov` passes and the three coverage commands exit 0                                     |
 | IU-14 | A failing gate blocks the merge                                                                      | The deliberate lint error blocks a pull request                                                                                |
 | IU-15 | The release is attested and listed                                                                   | `gh attestation verify` succeeds                                                                                               |

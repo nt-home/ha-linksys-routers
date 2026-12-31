@@ -71,7 +71,7 @@ async def entry_data(hass: HomeAssistant, emulator: Emulator) -> dict[str, objec
 
 @pytest.fixture
 def mock_entry(entry_data: dict[str, object]) -> MockConfigEntry:
-    """A config entry for the emulator hub."""
+    """Return a config entry for the emulator hub."""
     return MockConfigEntry(
         domain=DOMAIN,
         data=entry_data,
@@ -92,7 +92,7 @@ async def mr_emulator() -> AsyncGenerator[Emulator]:
 
 @pytest.fixture
 async def mr_entry(hass: HomeAssistant, mr_emulator: Emulator) -> MockConfigEntry:
-    """A config entry for the MR7350 emulator."""
+    """Return a config entry for the MR7350 emulator."""
     data = await async_encrypt_connection(
         hass,
         ConnectionSettings(

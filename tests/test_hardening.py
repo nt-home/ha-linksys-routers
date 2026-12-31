@@ -45,18 +45,21 @@ pytestmark = [pytest.mark.security, pytest.mark.usefixtures("socket_enabled")]
     ],
 )
 def test_validate_host_rejects_loopback_aliases(host: str) -> None:
+    """Every spelling of a loopback address is refused."""
     with pytest.raises(InvalidHostError):
         validate_host(host)
 
 
 @pytest.mark.parametrize("host", ["192.168.1.1", "router.lan", "my-router.example.com"])
 def test_validate_host_accepts_lan_targets(host: str) -> None:
+    """Ordinary LAN addresses and names are accepted."""
     assert validate_host(host) == host
 
 
 async def test_deeply_nested_json_is_unsupported_device(
     hass: HomeAssistant, emulator: Emulator
 ) -> None:
+    """JSON nested too deeply to parse is reported as an unsupported device."""
     from aiohttp import ClientSession  # noqa: PLC0415
 
     from custom_components.ha_linksys_routers.domain.errors import (  # noqa: PLC0415
@@ -81,6 +84,7 @@ async def _loaded(hass: HomeAssistant, entry: MockConfigEntry) -> None:
 async def test_reboot_service_is_admin_only(
     hass: HomeAssistant, emulator: Emulator, mock_entry: MockConfigEntry
 ) -> None:
+    """Only an administrator can call the reboot action."""
     await _loaded(hass, mock_entry)
     device = next(
         iter(dr.async_entries_for_config_entry(dr.async_get(hass), mock_entry.entry_id))
@@ -109,6 +113,7 @@ async def test_reboot_service_is_admin_only(
 
 
 async def test_failed_form_never_echoes_password(hass: HomeAssistant) -> None:
+    """A failed form does not send the password back."""
     form = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
     result = await hass.config_entries.flow.async_configure(
         form["flow_id"],
@@ -130,6 +135,7 @@ async def test_failed_form_never_echoes_password(hass: HomeAssistant) -> None:
 async def test_reconfigure_moving_hub_requires_password(
     hass: HomeAssistant, emulator: Emulator, mock_entry: MockConfigEntry
 ) -> None:
+    """A new address needs the password again."""
     await _loaded(hass, mock_entry)
     form = await mock_entry.start_reconfigure_flow(hass)
     result = await hass.config_entries.flow.async_configure(
@@ -146,6 +152,7 @@ async def test_removing_last_entry_destroys_the_key(
     mock_entry: MockConfigEntry,
     hass_storage: dict[str, Any],
 ) -> None:
+    """The encryption key goes with the last entry."""
     await _loaded(hass, mock_entry)
     from custom_components.ha_linksys_routers.application.credentials import (  # noqa: PLC0415
         async_encrypt_password,

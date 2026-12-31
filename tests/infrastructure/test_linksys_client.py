@@ -43,7 +43,7 @@ IDENTITY = HubIdentity(PRIMARY_SERIAL, "MX2000", "1.1.7", hardware="1")
 
 @pytest.fixture
 async def session() -> AsyncGenerator[aiohttp.ClientSession]:
-    """A real aiohttp client session."""
+    """Yield a real aiohttp client session."""
     async with aiohttp.ClientSession() as sess:
         yield sess
 
@@ -65,6 +65,7 @@ class FakeTransport:
         calls: Mapping[str, Any] | None = None,
         transaction: Sequence[JnapResponse] | None = None,
     ) -> None:
+        """Set the scripted answers and an empty call log."""
         self.calls = dict(calls or {})
         self.transaction = list(transaction or [])
         self.log: list[tuple[str, Any]] = []
@@ -76,6 +77,7 @@ class FakeTransport:
         *,
         authenticated: bool = True,
     ) -> Mapping[str, Any]:
+        """Log the call and return or raise its scripted answer."""
         self.log.append((action.removeprefix(JNAP_BASE), request))
         value = self.calls[action.removeprefix(JNAP_BASE)]
         if isinstance(value, BaseException):
@@ -85,6 +87,7 @@ class FakeTransport:
     async def async_transaction(
         self, actions: Sequence[JnapAction], *, authenticated: bool = True
     ) -> list[JnapResponse]:
+        """Return the scripted transaction responses."""
         return self.transaction
 
 
@@ -98,12 +101,12 @@ def fake(
 
 
 def ok(output: Mapping[str, Any] | None = None) -> JnapResponse:
-    """An OK response."""
+    """Return an OK response."""
     return JnapResponse("OK", output or {})
 
 
 def err(result: str) -> JnapResponse:
-    """A failed response."""
+    """Return a failed response."""
     return JnapResponse(result, {})
 
 

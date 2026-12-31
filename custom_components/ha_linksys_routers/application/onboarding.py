@@ -33,6 +33,7 @@ async def async_probe_hub(client: HubPort) -> OnboardingResult:
 
     Raises:
         LinksysError: Any domain error describing why the hub cannot be used.
+
     """
     try:
         async with asyncio.timeout(PROBE_TIMEOUT_SECONDS):
@@ -56,6 +57,7 @@ async def async_pin_certificate(hass: HomeAssistant, host: str, port: int) -> st
 
     Raises:
         LinksysError: The host cannot be reached or does not speak TLS.
+
     """
     context = await hass.async_add_executor_job(probe_context)
     return await async_fetch_fingerprint(host, port, context)

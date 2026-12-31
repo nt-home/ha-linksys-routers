@@ -19,7 +19,7 @@ The keywords MUST, MUST NOT, SHOULD and MAY follow BCP 14 (RFC 2119 and RFC 8174
 
 ## User-Facing Text
 
-- All user-facing text MUST come from strings.json and translations/en.json and the two files MUST be identical.
+- All user-facing text MUST come from strings.json and translations/en.json, and en.json MUST equal strings.json with every reference written out.
 - Every error, exception, issue and entity key raised in code MUST have text, with no URLs, HTML or key references in values.
 - Every config and options field MUST have a data_description in strings.json.
 
@@ -38,7 +38,7 @@ The keywords MUST, MUST NOT, SHOULD and MAY follow BCP 14 (RFC 2119 and RFC 8174
 
 ## Enforcement
 
-- The cmp check between strings.json and translations/en.json and the hassfest job enforce this file, and it only explains the intent.
+- The test test_strings_json_mirrors_translations and the hassfest job enforce this file, and it only explains the intent.
 
 ## Sources
 
