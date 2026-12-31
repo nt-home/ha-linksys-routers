@@ -22,6 +22,7 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.
 
 - The technical requirements document has its intended name again, without a doubled `.md` ending, so every reference to it opens
 - The 4.2.3 section, which 4.2.4 had dropped from this changelog
+- Three options flow tests use a config entry in the current format, because Home Assistant 2027.1 refuses the options of an entry that is not migrated
 
 ### Security
 

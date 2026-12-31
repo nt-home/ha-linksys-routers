@@ -28,6 +28,7 @@ from custom_components.ha_linksys_routers.application.credentials import (
 from custom_components.ha_linksys_routers.const import (
     CONF_PINNED_FINGERPRINT,
     CONF_USE_SSL,
+    CONFIG_ENTRY_MINOR_VERSION,
     DOMAIN,
     OPT_ALLOW_FIRMWARE_INSTALL,
     OPT_AREAS,
@@ -823,6 +824,7 @@ async def test_options_flow_without_runtime_data(
         data=entry_data,
         options=options,
         unique_id=PRIMARY_SERIAL,
+        minor_version=CONFIG_ENTRY_MINOR_VERSION,
     )
     entry.add_to_hass(hass)
     form = await hass.config_entries.options.async_init(entry.entry_id)
@@ -885,6 +887,7 @@ async def test_options_keep_tracked_clients_when_field_hidden(
         data=entry_data,
         options={OPT_TRACKED_CLIENTS: ["AA:BB:CC:DD:EE:01"]},
         unique_id=PRIMARY_SERIAL,
+        minor_version=CONFIG_ENTRY_MINOR_VERSION,
     )
     entry.add_to_hass(hass)
     form = await hass.config_entries.options.async_init(entry.entry_id)
