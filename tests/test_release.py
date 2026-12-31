@@ -70,6 +70,19 @@ def test_release_workflow_publishes_a_release_for_version_tags() -> None:
     assert "contents: write" in workflow
 
 
+def test_hacs_installs_the_archive_the_release_publishes() -> None:
+    """The Marketplace and HACS download the attested archive by this name."""
+    hacs = json.loads((ROOT / "hacs.json").read_text(encoding="utf-8"))
+    workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(
+        encoding="utf-8"
+    )
+    assert hacs["zip_release"] is True
+    assert hacs["filename"] == f"{MANIFEST.parent.name}.zip"
+    assert (
+        f'gh release create "${{GITHUB_REF_NAME}}" dist/{hacs["filename"]}' in workflow
+    )
+
+
 def test_test_plugin_matches_home_assistant() -> None:
     """The pinned test plugin is installed and equals the Home Assistant version."""
     plugin = installed_version("pytest-homeassistant")

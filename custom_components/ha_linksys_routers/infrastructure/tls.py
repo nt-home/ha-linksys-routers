@@ -52,6 +52,7 @@ async def async_fetch_fingerprint(host: str, port: int, context: ssl.SSLContext)
 
     Raises:
         CannotConnectError: The host cannot be reached or does not speak TLS.
+
     """
     try:
         async with asyncio.timeout(TIMEOUT):

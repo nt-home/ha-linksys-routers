@@ -130,6 +130,7 @@ async def test_internal_caller_may_press_a_button(
 async def test_a_vanished_user_is_refused(
     hass: HomeAssistant, emulator: Emulator, mock_entry: MockConfigEntry
 ) -> None:
+    """A press by a user who no longer exists is refused."""
     await _loaded(hass, mock_entry)
     with pytest.raises(Unauthorized):
         await hass.services.async_call(
@@ -149,6 +150,7 @@ async def test_every_action_is_admin_only(
     mock_entry: MockConfigEntry,
     service: str,
 ) -> None:
+    """The remaining actions refuse a user who is not an administrator."""
     await _loaded(hass, mock_entry)
     admin_id, guest_id = await _users(hass)
     with pytest.raises(Unauthorized):
@@ -169,6 +171,7 @@ async def test_audit_records_never_carry_secrets(
     mock_entry: MockConfigEntry,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
+    """Audit records never contain a secret."""
     caplog.set_level(logging.DEBUG)
     await _loaded(hass, mock_entry)
     admin_id, _ = await _users(hass)
@@ -199,6 +202,7 @@ async def test_failed_reboot_and_failed_auth_are_audited(
     mock_entry: MockConfigEntry,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
+    """Failed reboots and sign-ins leave an audit record."""
     caplog.set_level(logging.INFO, logger=AUDIT)
     await _loaded(hass, mock_entry)
     emulator.unknown_actions.add("http://linksys.com/jnap/core/Reboot")
@@ -223,6 +227,7 @@ async def test_flows_are_audited(
     emulator: Emulator,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
+    """The configuration flows leave audit records."""
     caplog.set_level(logging.INFO, logger=AUDIT)
     form = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
     data = {
@@ -264,6 +269,7 @@ async def test_connection_issues(
     plain: bool,
     unverified: bool,
 ) -> None:
+    """A weak connection has a repair issue until it is fixed."""
     from custom_components.ha_linksys_routers.application.issues import (  # noqa: PLC0415
         sync_connection_issues,
     )
@@ -292,6 +298,7 @@ async def test_connection_issues(
 async def test_issues_follow_the_entry_and_go_with_it(
     hass: HomeAssistant, emulator: Emulator, mock_entry: MockConfigEntry
 ) -> None:
+    """Removing the entry removes its repair issues."""
     await _loaded(hass, mock_entry)  # the fixture entry uses plain HTTP
     registry = ir.async_get(hass)
     assert registry.async_get_issue(DOMAIN, f"plain_http_{mock_entry.entry_id}")
@@ -310,6 +317,7 @@ def _stored(hass_storage: dict[str, Any]) -> dict[str, Any]:
 async def test_new_store_has_a_key_list_and_an_age(
     hass: HomeAssistant, hass_storage: dict[str, Any]
 ) -> None:
+    """A new key store records its key and when it was made."""
     await async_encrypt_password(hass, PASSWORD)
     data = _stored(hass_storage)
     assert len(data["keys"]) == 1
@@ -319,6 +327,7 @@ async def test_new_store_has_a_key_list_and_an_age(
 async def test_legacy_single_key_store_still_decrypts_and_gets_an_age(
     hass: HomeAssistant, hass_storage: dict[str, Any]
 ) -> None:
+    """A key store of the old format keeps working and is upgraded."""
     key = generate_key()
     token = PasswordCipher(key).encrypt(PASSWORD)
     hass_storage[STORAGE_KEY] = {"version": 1, "minor_version": 1, "data": {"key": key}}
@@ -334,6 +343,7 @@ async def test_rotation_reencrypts_entries_and_keeps_the_old_key(
     mock_entry: MockConfigEntry,
     hass_storage: dict[str, Any],
 ) -> None:
+    """Rotation re-encrypts every entry and keeps the old key for now."""
     await _loaded(hass, mock_entry)
     before = str(mock_entry.data[CONF_PASSWORD])
     (old_key,) = _stored(hass_storage)["keys"]
@@ -366,6 +376,7 @@ async def test_old_key_is_rotated_automatically_then_retired(
     hass_storage: dict[str, Any],
     caplog: pytest.LogCaptureFixture,
 ) -> None:
+    """A key older than a year is replaced and later removed."""
     caplog.set_level(logging.INFO, logger=AUDIT)
     await _loaded(hass, mock_entry)
     await _age_keys(hass, 366)
@@ -385,6 +396,7 @@ async def test_old_key_is_rotated_automatically_then_retired(
 async def test_old_key_is_kept_while_an_entry_still_needs_it(
     hass: HomeAssistant, hass_storage: dict[str, Any]
 ) -> None:
+    """An old key stays while an entry can be read only with it."""
     token = await async_encrypt_password(hass, PASSWORD)
     old = _stored(hass_storage)["keys"][0]
     entry = MockConfigEntry(domain=DOMAIN, data={CONF_PASSWORD: token})
@@ -403,6 +415,7 @@ async def test_old_key_is_kept_while_an_entry_still_needs_it(
 async def test_rotation_with_an_unreadable_password_changes_nothing(
     hass: HomeAssistant, emulator: Emulator, hass_storage: dict[str, Any]
 ) -> None:
+    """Rotation stops without changes when a password is unreadable."""
     good = MockConfigEntry(
         domain=DOMAIN, data={CONF_PASSWORD: await async_encrypt_password(hass, "a")}
     )
@@ -420,6 +433,7 @@ async def test_rotation_with_an_unreadable_password_changes_nothing(
 async def test_rotate_service_reports_an_unreadable_store(
     hass: HomeAssistant, emulator: Emulator, mock_entry: MockConfigEntry
 ) -> None:
+    """The rotation action reports a key store it cannot read."""
     await _loaded(hass, mock_entry)
     hass.config_entries.async_update_entry(
         mock_entry,
@@ -435,6 +449,7 @@ async def test_rotate_service_reports_an_unreadable_store(
 async def test_concurrent_rotations_and_encryptions_stay_consistent(
     hass: HomeAssistant, hass_storage: dict[str, Any]
 ) -> None:
+    """Parallel rotations and encryptions leave readable entries."""
     token = await async_encrypt_password(hass, PASSWORD)
     results = await asyncio.gather(
         async_rotate_key(hass),
@@ -448,6 +463,7 @@ async def test_concurrent_rotations_and_encryptions_stay_consistent(
 async def test_removing_the_last_entry_removes_every_key(
     hass: HomeAssistant, hass_storage: dict[str, Any]
 ) -> None:
+    """No key is left after the last entry is removed."""
     await async_encrypt_password(hass, PASSWORD)
     await async_rotate_key(hass)
     await credentials.async_remove_key(hass)
@@ -457,6 +473,7 @@ async def test_removing_the_last_entry_removes_every_key(
 
 
 def test_cipher_rotate_and_multi_key() -> None:
+    """The cipher reads older keys and rotates to the newest."""
     old, new = generate_key(), generate_key()
     token = PasswordCipher(old).encrypt("pw")
     both = PasswordCipher([new, old])
@@ -477,6 +494,7 @@ def test_cipher_rotate_and_multi_key() -> None:
 
 
 async def test_requests_to_one_hub_never_overlap(emulator: Emulator) -> None:
+    """One hub has at most one request in flight."""
     emulator.delay = 0.02
     async with aiohttp.ClientSession() as session:
         transport = JnapTransport(
@@ -492,6 +510,7 @@ async def test_requests_to_one_hub_never_overlap(emulator: Emulator) -> None:
 
 
 async def test_a_failed_request_releases_the_lock(emulator: Emulator) -> None:
+    """A failed request does not block the next one."""
     emulator.fail_next = ["500"]
     async with aiohttp.ClientSession() as session:
         transport = JnapTransport(
@@ -504,6 +523,7 @@ async def test_a_failed_request_releases_the_lock(emulator: Emulator) -> None:
 
 
 async def test_probe_is_bounded(emulator: Emulator) -> None:
+    """A slow router ends the setup check with a timeout."""
     emulator.delay = 0.2
     async with aiohttp.ClientSession() as session:
         client = LinksysClient(
@@ -528,6 +548,7 @@ async def test_diagnostics_redact_the_port(
     mock_entry: MockConfigEntry,
     hass_client: ClientSessionGenerator,
 ) -> None:
+    """Diagnostics never show the port."""
     await _loaded(hass, mock_entry)
     data = await get_diagnostics_for_config_entry(hass, hass_client, mock_entry)
     assert data["entry"]["data"]["port"] == "**REDACTED**"
@@ -535,6 +556,7 @@ async def test_diagnostics_redact_the_port(
 
 
 def test_stored_key_age_tolerates_bad_values() -> None:
+    """A malformed key age counts as unknown, and a naive one as UTC."""
     assert credentials._rotated_at({"rotated_at": "not a date"}) is None  # noqa: SLF001
     assert credentials._rotated_at({"rotated_at": 5}) is None  # noqa: SLF001
     naive = credentials._rotated_at({"rotated_at": "2026-01-01T00:00:00"})  # noqa: SLF001
@@ -548,6 +570,7 @@ async def test_setup_survives_a_failed_key_rotation(
     mock_entry: MockConfigEntry,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
+    """The entry loads even when the key rotation fails."""
     caplog.set_level(logging.INFO, logger=AUDIT)
     with patch(
         "custom_components.ha_linksys_routers.async_maintain_keys",
@@ -568,6 +591,7 @@ async def test_setup_survives_a_failed_key_rotation(
 def test_only_weak_connections_are_audited_when_saved(
     caplog: pytest.LogCaptureFixture, use_ssl: bool, verify: bool, expected: list[str]
 ) -> None:
+    """Saving a connection is audited only when it is weak."""
     from custom_components.ha_linksys_routers.config_flow import (  # noqa: PLC0415
         LinksysConfigFlow,
     )

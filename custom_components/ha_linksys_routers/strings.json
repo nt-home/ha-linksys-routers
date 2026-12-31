@@ -25,12 +25,12 @@
         "title": "Reconfigure your Linksys router",
         "description": "Change how Home Assistant connects. Leave the password empty to keep the stored one.",
         "data": {
-          "host": "Host",
-          "port": "Port",
-          "password": "Admin password",
-          "use_ssl": "Use SSL",
-          "verify_ssl": "Verify SSL certificate",
-          "pin_certificate": "Pin the router certificate"
+          "host": "[%key:component::ha_linksys_routers::config::step::user::data::host%]",
+          "port": "[%key:component::ha_linksys_routers::config::step::user::data::port%]",
+          "password": "[%key:component::ha_linksys_routers::config::step::user::data::password%]",
+          "use_ssl": "[%key:component::ha_linksys_routers::config::step::user::data::use_ssl%]",
+          "verify_ssl": "[%key:component::ha_linksys_routers::config::step::user::data::verify_ssl%]",
+          "pin_certificate": "[%key:component::ha_linksys_routers::config::step::user::data::pin_certificate%]"
         },
         "data_description": {
           "host": "IP address or host name of the primary node.",
@@ -45,10 +45,10 @@
         "title": "Sign in again",
         "description": "The router rejected the stored admin password. Enter the current one.",
         "data": {
-          "password": "Admin password"
+          "password": "[%key:component::ha_linksys_routers::config::step::user::data::password%]"
         },
         "data_description": {
-          "password": "The Linksys admin password."
+          "password": "[%key:component::ha_linksys_routers::config::step::user::data_description::password%]"
         }
       }
     },
@@ -61,7 +61,7 @@
       "unsupported_device": "The address did not answer like a Linksys router.",
       "not_primary_node": "This address is a child node. Use the primary node.",
       "invalid_host": "Enter a host name or IP address without http://, a path or a port.",
-      "unknown": "An unexpected error occurred.",
+      "unknown": "[%key:component::ha_linksys_routers::config::abort::unknown%]",
       "secret_unavailable": "The stored password could not be decrypted. Enter the password again.",
       "password_required": "Enter the admin password again when you change the address, port or SSL settings, or when the router certificate changed.",
       "certificate_changed": "The router presented a different certificate than the pinned one. Reconfigure the integration to pin the new certificate only if you expect the change."

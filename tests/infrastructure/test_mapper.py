@@ -208,7 +208,7 @@ def test_backhaul_hostile(bad: Any) -> None:
 
 
 def test_devices_nodes_vs_clients() -> None:
-    """nodeType discriminates nodes from clients; clients are counted per node."""
+    """The nodeType field tells nodes from clients; clients are counted per node."""
     nodes, clients = mapper.map_devices(
         {"devices": three_node_mesh(with_clients=3)}, {}, include_clients=True
     )
@@ -297,7 +297,7 @@ def test_node_offline_child_but_primary_always_online() -> None:
 
 
 def test_node_type_case_and_unknown_type_is_child() -> None:
-    """nodeType matching is case-insensitive; other types are children."""
+    """Matching nodeType is case-insensitive; other types are children."""
     nodes, _ = mapper.map_devices(
         {
             "devices": [

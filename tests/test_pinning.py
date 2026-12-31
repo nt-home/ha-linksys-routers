@@ -55,7 +55,7 @@ AUDIT = "custom_components.ha_linksys_routers.audit"
 
 @pytest.fixture
 async def tls_emulator() -> AsyncGenerator[Emulator]:
-    """An emulator that speaks HTTPS with a self-signed certificate."""
+    """Yield an emulator that speaks HTTPS with a self-signed certificate."""
     emu = Emulator()
     await emu.start(use_ssl=True)
     yield emu
@@ -64,7 +64,7 @@ async def tls_emulator() -> AsyncGenerator[Emulator]:
 
 @pytest.fixture(autouse=True)
 def quiet_loop(hass: HomeAssistant) -> None:
-    """A client that aborts a handshake makes the server log; that is expected."""
+    """Silence the server log of a handshake that the client aborts on purpose."""
     hass.loop.set_exception_handler(lambda _loop, _ctx: None)
 
 
@@ -112,6 +112,7 @@ def _issue_ids(hass: HomeAssistant) -> set[str]:
 async def test_fetch_returns_the_sha256_of_the_served_certificate(
     tls_emulator: Emulator,
 ) -> None:
+    """The fingerprint is the SHA-256 of the certificate the router serves."""
     first = await _pin(tls_emulator)
     assert len(first) == 64
     assert first == await _pin(tls_emulator)  # stable for one certificate
@@ -119,12 +120,14 @@ async def test_fetch_returns_the_sha256_of_the_served_certificate(
 
 
 def test_fingerprint_of_is_sha256_hex() -> None:
+    """A fingerprint is a SHA-256 digest in hexadecimal."""
     assert tls.fingerprint_of(b"abc") == (
         "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
     )
 
 
 async def test_fetch_from_a_plain_http_port_fails_closed(emulator: Emulator) -> None:
+    """A port without TLS gives an error and no fingerprint."""
     with pytest.raises(CannotConnectError):
         await tls.async_fetch_fingerprint(
             "127.0.0.1", emulator.port, tls.probe_context()
@@ -132,6 +135,7 @@ async def test_fetch_from_a_plain_http_port_fails_closed(emulator: Emulator) -> 
 
 
 async def test_fetch_from_a_closed_port_fails() -> None:
+    """A closed port gives an error and no fingerprint."""
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -150,6 +154,7 @@ async def test_fetch_from_a_closed_port_fails() -> None:
 async def test_fetch_maps_connection_errors(
     raised: Exception, expected: type[Exception]
 ) -> None:
+    """Connection failures become domain errors."""
     with (
         patch.object(tls.asyncio, "open_connection", AsyncMock(side_effect=raised)),
         pytest.raises(expected),
@@ -158,6 +163,7 @@ async def test_fetch_maps_connection_errors(
 
 
 async def test_fetch_without_a_peer_certificate_fails() -> None:
+    """A connection without a certificate is refused and closed."""
     writer = MagicMock()
     writer.get_extra_info.return_value = None
     with (
@@ -174,6 +180,7 @@ async def test_fetch_without_a_peer_certificate_fails() -> None:
 
 
 async def test_transport_accepts_the_pinned_certificate(tls_emulator: Emulator) -> None:
+    """A request succeeds when the certificate matches the pin."""
     pin = await _pin(tls_emulator)
     connector = aiohttp.TCPConnector(ssl=False)
     async with aiohttp.ClientSession(connector=connector) as session:
@@ -191,6 +198,7 @@ async def test_transport_accepts_the_pinned_certificate(tls_emulator: Emulator) 
 async def test_transport_refuses_any_other_certificate_without_leaking(
     tls_emulator: Emulator,
 ) -> None:
+    """Another certificate is refused without leaking connection details."""
     connector = aiohttp.TCPConnector(ssl=False)
     async with aiohttp.ClientSession(connector=connector) as session:
         transport = JnapTransport(
@@ -214,6 +222,7 @@ async def test_transport_refuses_any_other_certificate_without_leaking(
 
 
 async def test_mismatch_is_not_retried(tls_emulator: Emulator) -> None:
+    """A certificate mismatch is final and is not retried."""
     connector = aiohttp.TCPConnector(ssl=False)
     async with aiohttp.ClientSession(connector=connector) as session:
         transport = JnapTransport(
@@ -249,6 +258,7 @@ async def _user(hass: HomeAssistant, emu: Emulator, **over: Any) -> Any:
 
 
 async def test_form_offers_pinning_on_by_default(hass: HomeAssistant) -> None:
+    """The setup form has pinning turned on."""
     form = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
     for key in form["data_schema"].schema:
         if key == CONF_PIN_CERTIFICATE:
@@ -260,6 +270,7 @@ async def test_form_offers_pinning_on_by_default(hass: HomeAssistant) -> None:
 async def test_setup_pins_the_certificate_and_stores_everything_encrypted(
     hass: HomeAssistant, tls_emulator: Emulator
 ) -> None:
+    """Setup stores the pin and encrypts the connection details."""
     result = await _user(hass, tls_emulator)
     assert result["type"] is FlowResultType.CREATE_ENTRY
     data = result["data"]
@@ -279,6 +290,7 @@ async def test_setup_pins_the_certificate_and_stores_everything_encrypted(
 async def test_setup_without_pinning_keeps_the_warning(
     hass: HomeAssistant, tls_emulator: Emulator
 ) -> None:
+    """Without a pin the unverified connection still has its warning."""
     result = await _user(hass, tls_emulator, **{CONF_PIN_CERTIFICATE: False})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"][CONF_PINNED_FINGERPRINT] is None
@@ -290,6 +302,7 @@ async def test_setup_without_pinning_keeps_the_warning(
 async def test_setup_with_plain_http_stores_no_pin(
     hass: HomeAssistant, emulator: Emulator
 ) -> None:
+    """Plain HTTP has no certificate to pin."""
     result = await _user(hass, emulator, **{CONF_USE_SSL: False})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"][CONF_PINNED_FINGERPRINT] is None
@@ -323,6 +336,7 @@ async def test_setup_uses_the_pin_for_the_probe(
 async def test_verification_replaces_the_pin(
     hass: HomeAssistant, emulator: Emulator
 ) -> None:
+    """With certificate verification on, no pin is taken."""
     with patch(
         "custom_components.ha_linksys_routers.config_flow.async_pin_certificate",
         AsyncMock(),
@@ -337,6 +351,7 @@ async def test_verification_replaces_the_pin(
 async def test_reauth_keeps_the_pin_and_refuses_a_changed_certificate(
     hass: HomeAssistant, tls_emulator: Emulator
 ) -> None:
+    """Reauthentication never accepts a new certificate."""
     entry = await _entry(hass, tls_emulator, fingerprint=WRONG_PIN)
     form = await entry.start_reauth_flow(hass)
     result = await hass.config_entries.flow.async_configure(
@@ -352,6 +367,7 @@ async def test_reauth_keeps_the_pin_and_refuses_a_changed_certificate(
 async def test_reauth_with_the_pinned_certificate_succeeds(
     hass: HomeAssistant, tls_emulator: Emulator
 ) -> None:
+    """Reauthentication works while the pinned certificate is served."""
     pin = await _pin(tls_emulator)
     entry = await _entry(hass, tls_emulator, fingerprint=pin)
     form = await entry.start_reauth_flow(hass)
@@ -372,6 +388,7 @@ async def test_reauth_with_the_pinned_certificate_succeeds(
 async def test_reauth_without_the_key_asks_to_reconfigure(
     hass: HomeAssistant, tls_emulator: Emulator
 ) -> None:
+    """Unreadable connection details send the user to Reconfigure."""
     entry = await _entry(hass, tls_emulator, fingerprint=None)
     hass.config_entries.async_update_entry(
         entry,
@@ -409,6 +426,7 @@ async def _reconfigure(hass: HomeAssistant, entry: Any, port: int, **over: Any) 
 async def test_reconfigure_pins_the_certificate_now_presented(
     hass: HomeAssistant, tls_emulator: Emulator
 ) -> None:
+    """Reconfigure replaces the pin with the current certificate."""
     entry = await _entry(hass, tls_emulator, fingerprint=WRONG_PIN)
     result = await _reconfigure(
         hass, entry, tls_emulator.port, **{CONF_PASSWORD: PASSWORD}
@@ -424,6 +442,7 @@ async def test_reconfigure_pins_the_certificate_now_presented(
 async def test_reconfigure_never_sends_the_stored_password_to_a_new_certificate(
     hass: HomeAssistant, tls_emulator: Emulator, pin: bool
 ) -> None:
+    """A changed certificate needs the password to be entered again."""
     entry = await _entry(hass, tls_emulator, fingerprint=WRONG_PIN)
     result = await _reconfigure(
         hass, entry, tls_emulator.port, **{CONF_PIN_CERTIFICATE: pin}
@@ -438,6 +457,7 @@ async def test_reconfigure_never_sends_the_stored_password_to_a_new_certificate(
 async def test_reconfigure_needs_the_password_to_stop_verifying(
     hass: HomeAssistant, tls_emulator: Emulator
 ) -> None:
+    """Turning verification off needs the password again."""
     entry = await _entry(hass, tls_emulator, fingerprint=None)
     data = {**entry.data, CONF_VERIFY_SSL: True}
     hass.config_entries.async_update_entry(entry, data=data)
@@ -449,6 +469,7 @@ async def test_reconfigure_needs_the_password_to_stop_verifying(
 async def test_reconfigure_with_the_same_certificate_keeps_the_password(
     hass: HomeAssistant, tls_emulator: Emulator
 ) -> None:
+    """An unchanged certificate keeps the stored password usable."""
     pin = await _pin(tls_emulator)
     entry = await _entry(hass, tls_emulator, fingerprint=pin)
     result = await _reconfigure(hass, entry, tls_emulator.port)
@@ -460,6 +481,7 @@ async def test_reconfigure_with_the_same_certificate_keeps_the_password(
 async def test_reconfigure_can_turn_pinning_off(
     hass: HomeAssistant, tls_emulator: Emulator
 ) -> None:
+    """Pinning can be turned off in Reconfigure."""
     entry = await _entry(hass, tls_emulator, fingerprint=await _pin(tls_emulator))
     await _reconfigure(
         hass,
@@ -476,6 +498,7 @@ async def test_reconfigure_can_turn_pinning_off(
 async def test_setup_with_the_pinned_certificate_loads(
     hass: HomeAssistant, tls_emulator: Emulator
 ) -> None:
+    """The entry loads while the pinned certificate is served."""
     entry = await _entry(hass, tls_emulator, fingerprint=await _pin(tls_emulator))
     await _setup(hass, entry)
     assert entry.state is ConfigEntryState.LOADED
@@ -488,6 +511,7 @@ async def test_setup_with_the_pinned_certificate_loads(
 async def test_setup_with_a_changed_certificate_fails_closed(
     hass: HomeAssistant, tls_emulator: Emulator, caplog: pytest.LogCaptureFixture
 ) -> None:
+    """The entry does not load when the certificate changed."""
     caplog.set_level("INFO", logger=AUDIT)
     entry = await _entry(hass, tls_emulator, fingerprint=WRONG_PIN)
     await _setup(hass, entry)
@@ -507,6 +531,7 @@ async def test_setup_with_a_changed_certificate_fails_closed(
 async def test_runtime_mismatch_raises_the_issue_and_recovery_clears_it(
     hass: HomeAssistant, tls_emulator: Emulator
 ) -> None:
+    """The repair issue follows a certificate mismatch at runtime."""
     entry = await _entry(hass, tls_emulator, fingerprint=await _pin(tls_emulator))
     await _setup(hass, entry)
     coordinator = entry.runtime_data
@@ -528,6 +553,7 @@ async def test_runtime_mismatch_raises_the_issue_and_recovery_clears_it(
 
 
 async def test_connection_round_trip_and_missing_values(hass: HomeAssistant) -> None:
+    """Encrypted settings decrypt unchanged, and a missing value is an error."""
     settings = ConnectionSettings(
         host="router.example",
         port=8443,
@@ -548,6 +574,7 @@ async def test_connection_round_trip_and_missing_values(hass: HomeAssistant) -> 
 async def test_plaintext_host_is_not_accepted_after_migration(
     hass: HomeAssistant,
 ) -> None:
+    """A plaintext host or port in the entry is refused."""
     data = await async_encrypt_connection(
         hass,
         ConnectionSettings("h", 443, True, False, "pw"),
@@ -561,6 +588,7 @@ async def test_plaintext_host_is_not_accepted_after_migration(
 async def test_key_rotation_re_encrypts_host_and_port(
     hass: HomeAssistant, tls_emulator: Emulator
 ) -> None:
+    """Key rotation covers the host and port as well."""
     entry = await _entry(hass, tls_emulator, fingerprint=None)
     before = dict(entry.data)
     await async_rotate_key(hass)
@@ -573,6 +601,7 @@ async def test_key_rotation_re_encrypts_host_and_port(
 
 
 def test_diagnostics_redact_the_address_port_and_pin() -> None:
+    """Diagnostics never show the address, port or pin."""
     for key in (CONF_HOST, CONF_PORT, CONF_PASSWORD, CONF_PINNED_FINGERPRINT):
         assert key in TO_REDACT
     assert credentials.is_encrypted("enc:v1:x")

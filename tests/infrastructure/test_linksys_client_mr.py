@@ -29,14 +29,14 @@ IDENTITY = HubIdentity(MR_SERIAL, "MR73", "1.1.7", services=frozenset(MR_SERVICE
 
 @pytest.fixture
 async def session() -> AsyncGenerator[aiohttp.ClientSession]:
-    """A real aiohttp client session."""
+    """Yield a real aiohttp client session."""
     async with aiohttp.ClientSession() as sess:
         yield sess
 
 
 @pytest.fixture
 async def emulator() -> AsyncGenerator[Emulator]:
-    """An MR7350 emulator."""
+    """Yield an MR7350 emulator."""
     emu = mr7350()
     await emu.start()
     yield emu

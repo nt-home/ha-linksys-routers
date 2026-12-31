@@ -45,7 +45,7 @@ WAN = f"{JNAP_BASE}router/GetWANStatus"
 
 @pytest.fixture
 async def session() -> AsyncGenerator[aiohttp.ClientSession]:
-    """A real aiohttp client session."""
+    """Yield a real aiohttp client session."""
     async with aiohttp.ClientSession() as sess:
         yield sess
 
@@ -97,7 +97,7 @@ def test_raise_for_result_mapping(result: str, exc: type[Exception]) -> None:
 
 
 def test_jnap_response_ok() -> None:
-    """ok reflects the result."""
+    """The ok flag reflects the result."""
     assert JnapResponse("OK", {}).ok
     assert not JnapResponse("_Error", {}).ok
 
@@ -266,7 +266,7 @@ async def test_wrapped_body_rejected(
 async def test_transaction_responses_nested_under_output(
     session: aiohttp.ClientSession, emulator: Emulator
 ) -> None:
-    """responses nested under output is accepted."""
+    """A responses list nested under output is accepted."""
     raw(
         emulator,
         {
@@ -782,7 +782,7 @@ async def test_absolute_redirect_names_its_target(
 
 
 def test_repr_hides_password(session: aiohttp.ClientSession) -> None:
-    """repr and str never contain the password or its encoding."""
+    """The repr and str never contain the password or its encoding."""
     secret = "example-password"  # noqa: S105
     client = JnapTransport(MagicMock(), "192.0.2.1", 80, use_ssl=True, password=secret)
     text = repr(client) + str(client)

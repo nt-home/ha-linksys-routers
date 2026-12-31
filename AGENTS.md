@@ -63,7 +63,6 @@ ruff check .
 ruff format --check .
 mypy custom_components
 pylint custom_components
-cmp custom_components/ha_linksys_routers/strings.json custom_components/ha_linksys_routers/translations/en.json
 pytest --cov-fail-under=95 --cov-branch
 coverage report --include="*/domain/*,*/application/*" --fail-under=90
 coverage report --include="*/config_flow.py,*/diagnostics.py" --fail-under=100
@@ -90,7 +89,7 @@ python -X dev -m pytest --no-cov
 - Await all I/O, send blocking calls through `hass.async_add_executor_job` and set a timeout on every outbound call.
 - Cancel tasks and unsubscribe listeners on unload.
 - Suppress a lint finding only inline with its rule code and a reason.
-- Add user-facing text to both `strings.json` and `translations/en.json`, and keep the two files identical.
+- Add user-facing text to both `strings.json` and `translations/en.json`, and use a `[%key:...%]` reference for a repeated flow text in `strings.json` only.
 
 ## Testing instructions
 
