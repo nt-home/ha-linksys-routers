@@ -2,7 +2,7 @@
 
 This document provides low-level, step-by-step implementation instructions that let a developer build, verify and release a custom Home Assistant integration without further design decisions. It is written for the developers who implement the integration, the reviewers who accept each change, the release managers who publish it and the maintainers who operate it after release. The project it describes is a Python integration that runs inside the Home Assistant single-process event loop, talks to one kind of device or service through an external device library, stores its connection details and credentials encrypted, pins the self-signed certificate of a local device on first use, and is published through the Home Assistant Marketplace, which reads the same catalogue as HACS (Home Assistant, "Get into the catalog", 2026, https://contributors.home-assistant.io/marketplace/guides/catalog/).
 
-The instructions implement the [layer architecture requirements](../requirements/layer.architecture.requirements.instructions.md), the [security architecture requirements](../requirements/security.architecture.requirements.instructions.md) and the [technical requirements](../requirements/technical.requirements.instructions.md.md), and they apply the standards of the [coding instructions](./coding.instructions.md) without restating them. A conflict between documents is resolved in favour of the security requirements for security matters and of the more specific requirement otherwise. Each procedure that follows names the requirement it satisfies, so a reviewer can trace every step back to its source.
+The instructions implement the [layer architecture requirements](../requirements/layer.architecture.requirements.instructions.md), the [security architecture requirements](../requirements/security.architecture.requirements.instructions.md) and the [technical requirements](../requirements/technical.requirements.instructions.md), and they apply the standards of the [coding instructions](./coding.instructions.md) without restating them. A conflict between documents is resolved in favour of the security requirements for security matters and of the more specific requirement otherwise. Each procedure that follows names the requirement it satisfies, so a reviewer can trace every step back to its source.
 
 The document is generic: it applies to any integration that follows the four-layer architecture, and it uses placeholders for project-specific values. The placeholder {DOMAIN} is the integration domain, {REPO} is the repository, {DEVICE-LIB} is the external device library, and {OWNER} is the repository owner. Code samples use the example domain `example_device`, the example host `device.example.invalid` and the example secret `example-secret`, and every one of them is an example value that never refers to a real system.
 
@@ -62,7 +62,7 @@ This section defines what is implemented and what must exist before implementati
 **Accounts and access.** The implementer needs the following.
 
 - A GitHub account with administrator rights on {REPO} and two-factor authentication enabled.
-- A second GitHub account that can approve pull requests, because merging requires one approving review from someone other than the author (CI-056).
+- A second GitHub account that can approve pull requests, only when the project has more than one maintainer (CI-056, Decision D-20).
 - Network access to https://pypi.org and https://github.com for dependency installation and continuous integration.
 - Access to a test device, or a device emulator that speaks the device protocol, because tests never use real devices or production data.
 - A Home Assistant 2026.12 instance for release smoke checks and a second instance at the minimum release declared in `hacs.json`, both disposable test instances and never production instances.
@@ -199,7 +199,7 @@ The table maps every requirement of the project requirements documents to its im
 | TST-04 security suite, scans and fuzz corpus on every change                       | IU-13, IU-14                      | Security marker suite and scan jobs                                                                                                                                                                             |
 | TST-05 load, stress, soak and spike tests before release                           | IU-13                             | Performance suite results attached to the release                                                                                                                                                               |
 | TST-06 vulnerability fix timelines 7, 30 and 90 days                               | IU-14, IU-15                      | SECURITY.md policy and advisory log                                                                                                                                                                             |
-| REL-01 lint, test and scan gates then peer review                                  | IU-14                             | Branch protection and required checks                                                                                                                                                                           |
+| REL-01 lint, test and scan gates then diff review                                  | IU-14                             | Branch protection and required checks                                                                                                                                                                           |
 | REL-02 seven-day early-adopter period                                              | IU-15                             | Pre-release promotion record                                                                                                                                                                                    |
 | REL-03 rollback by reinstalling the previous release                               | IU-15                             | Rollback rehearsal record RB-01                                                                                                                                                                                 |
 | OPS-01 backup restore tested once per release cycle                                | IU-15                             | Restore rehearsal record RB-03                                                                                                                                                                                  |
@@ -230,7 +230,7 @@ The table maps every requirement of the project requirements documents to its im
 | CI-040 to CI-044 design principles                                                 | IU-02 to IU-06                    | Review and the port contract test                                                                                                                                                                               |
 | CI-045 to CI-047 gate enforcement                                                  | IU-14                             | Required status checks                                                                                                                                                                                          |
 | CI-048 to CI-054 lint, format and type standards                                   | IU-01, IU-14                      | `ruff check`, `ruff format --check`, `mypy custom_components`                                                                                                                                                   |
-| CI-055 to CI-059 review standards                                                  | IU-14                             | Pull request template and branch protection                                                                                                                                                                     |
+| CI-055 to CI-059 review standards                                                  | IU-14                             | Review checklist and branch protection                                                                                                                                                                          |
 | CI-060 to CI-071 security standards                                                | IU-02 to IU-11                    | SEC controls                                                                                                                                                                                                    |
 | CI-080 to CI-084 style standards                                                   | All units                         | Style and Tone Standards section                                                                                                                                                                                |
 
@@ -3201,7 +3201,7 @@ async def test_full_lifecycle(hass: HomeAssistant, mock_client: MagicMock) -> No
 **Preconditions.** IU-13 passed and the repository is hosted on GitHub.
 
 1. Create the three workflows described in Build and CI/CD Implementation.
-2. Enable branch protection on the default branch that requires the status checks `Lint, types and tests`, `hassfest` and `HACS validation`, requires one approving review and blocks force pushes (CI-046, CI-056).
+2. Enable branch protection on the default branch that requires the status checks `Lint, types and tests`, `hassfest` and `HACS / Marketplace validation`, applies to administrators and blocks force pushes, and require one approving review as well once the project has more than one maintainer (CI-046, CI-056).
 3. Enable Dependabot for the `github-actions` and `pip` ecosystems with a weekly interval so updates arrive as separate pull requests (CI-066).
 4. Enable private vulnerability reporting for the repository and publish the policy in `SECURITY.md` (SR-025).
 
@@ -3689,7 +3689,7 @@ def test_corpus_payloads_never_map(path: Path) -> None:
 - All tests pass and the coverage commands exit 0.
 - Ruff, Pylint and mypy report no findings.
 - The security suite and the advisory scans pass, and the SEC-CHECK output is as expected.
-- The change was reviewed by an approver other than the author with the review checklist of the coding instructions.
+- The maintainer reviewed the change with the review checklist of the coding instructions (CI-056).
 - The requirements traceability row of the unit is current.
 - The README, the changelog and the strings are updated in the same change.
 - No secret, host, port, fingerprint or personal data appears in code, tests, logs or samples.
@@ -3721,7 +3721,7 @@ This section covers delivering the built result to an environment. Every procedu
 | Performance suite   | `pytest -m "perf or soak" --no-cov`                                      | All pass                                   | TST-05      |
 | Advisories          | `pip-audit` and `pip-audit -r runtime-requirements.txt`                  | 0 open advisories, or a recorded exception | SEC-10      |
 | Platform validation | hassfest and the HACS action                                             | Both pass with no ignored check            | QS-01       |
-| Peer review         | Pull request approval                                                    | One approver other than the author         | CI-056      |
+| Diff review         | Pull request diff against the review checklist                           | Reviewed by the maintainer                 | CI-056      |
 
 **Pipeline excerpt: quality gates.** The first excerpt triggers the workflow, restricts the token to read access and installs the pinned requirements, with every action pinned to a full commit SHA and the tag in a comment (GitHub, "Secure use reference", 2026, https://docs.github.com/en/actions/reference/security/secure-use).
 
@@ -3815,7 +3815,7 @@ jobs:
       - uses: home-assistant/actions/hassfest@9e9565e68f5a70d874202871f4c4064d23814235 # master
 
   hacs:
-    name: HACS validation
+    name: HACS / Marketplace validation
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -3912,7 +3912,7 @@ git ls-remote https://github.com/actions/checkout refs/tags/v7.0.1 'refs/tags/v7
 
 1. Commit `ci.yml`, `validate.yml`, `release.yml` and `dependabot.yml` under `.github/`.
 2. Lint the workflows with `actionlint .github/workflows/*.yml`.
-3. Open a pull request and watch the jobs `Lint, types and tests`, `hassfest` and `HACS validation` run.
+3. Open a pull request and watch the jobs `Lint, types and tests`, `hassfest` and `HACS / Marketplace validation` run.
 4. Mark those three jobs as required status checks in the branch protection settings.
 
 **Verification check.** Run `actionlint .github/workflows/*.yml` and open the pull request.
@@ -3928,7 +3928,7 @@ git ls-remote https://github.com/actions/checkout refs/tags/v7.0.1 'refs/tags/v7
 | Environment                                | Purpose               | Reached by                                     | Release approval role                                                    |
 | ------------------------------------------ | --------------------- | ---------------------------------------------- | ------------------------------------------------------------------------ |
 | Development container or local environment | Build, test and lint  | The developer                                  | None                                                                     |
-| Continuous integration                     | Gates on every change | Push and pull request                          | Independent reviewer approves the pull request                           |
+| Continuous integration                     | Gates on every change | Push and pull request                          | Checks pass and the maintainer has reviewed                              |
 | Disposable test instance                   | Release smoke checks  | Manual install of the pre-release              | Release manager                                                          |
 | Early adopters                             | Seven-day canary      | Marketplace pre-release                        | Release manager                                                          |
 | General availability                       | All users             | Promotion of the pre-release to a full release | Release manager with security reviewer sign-off on all Must requirements |
@@ -3940,7 +3940,7 @@ git ls-remote https://github.com/actions/checkout refs/tags/v7.0.1 'refs/tags/v7
 **Preconditions.** Every gate passed on the default branch, the changelog has a section for the version, the rollback rehearsal of RB-01 is recorded for the previous version, and the security reviewer confirmed that every Must requirement has passing evidence.
 
 1. Update `manifest.json` `version`, the `hacs.json` minimum Home Assistant version if it changed, and move the changelog entries from Unreleased to a heading `## [X.Y.Z] - YYYY-MM-DD`.
-2. Open a pull request with the three changes and obtain one approval from someone other than the author.
+2. Open a pull request with the three changes and review it with the checklist of the coding instructions (CI-056).
 3. Merge the pull request after all required checks pass.
 4. Create and push a signed tag with `git tag -s vX.Y.Z -m "vX.Y.Z" && git push origin vX.Y.Z`.
 5. Wait for the release workflow to finish and confirm that it created a pre-release with the archive and the software bill of materials.
@@ -4114,7 +4114,7 @@ Each row has an identifier, an owner and a mitigation or a resolution step. Owne
 | RISK-05 | The test plugin lags behind a Home Assistant release, as happened during the 2026.11 beta               | Medium     | Low    | Maintainer        | Pin the plugin to the matching release and keep the beta job non-blocking                                                                                 |
 | RISK-06 | A compromised dependency or action enters the build                                                     | Low        | High   | Maintainer        | Pin exact versions and full action SHAs, accept one upgrade per pull request and scan every change                                                        |
 | RISK-07 | A rollback has never been rehearsed when it is needed                                                   | Medium     | High   | Release manager   | Run RB-R before each release and record the result                                                                                                        |
-| RISK-08 | Only one maintainer is available, so independent review cannot be met                                   | Medium     | Medium | Product owner     | Record a decision that changes CI-056, and add an external reviewer for security-sensitive changes                                                        |
+| RISK-08 | Only one maintainer is available, so independent review cannot be met                                   | Medium     | Medium | Product owner     | Accepted: Decision D-20 changes CI-056; ask an external reviewer for security-sensitive changes when one is available                                     |
 | RISK-09 | Catalogue review takes months                                                                           | High       | Low    | Release manager   | Publish with an install link in the README until the catalogue accepts the repository                                                                     |
 | RISK-10 | Regulatory dates or scope change                                                                        | Medium     | Medium | Product owner     | Obtain legal review and run RUN-11 yearly                                                                                                                 |
 | RISK-11 | Trust on first use accepts whatever answers at first contact, so an impersonated device is pinned       | Low        | High   | Security reviewer | Tell the user to set up on a trusted network, show the pin in no log and refuse any later change without a reconfiguration (SEC-29)                       |

@@ -242,7 +242,7 @@ The product is a single Home Assistant custom integration, `custom_components/ha
 | Domain         | Models, validation rules, errors, port protocols                                           | `domain/`                                                                                                                                                                                                          |
 | Infrastructure | JNAP client, transport and SSL context, response limits                                    | `infrastructure/`                                                                                                                                                                                                  |
 
-Detailed requirements for security, layering and coding are in `docs/requirements/security.architecture.requirements.instructions.md`, `docs/requirements/layer.architecture.requirements.instructions.md`, `docs/requirements/technical.requirements.instructions.md.md` and `docs/instructions/coding.instructions.md`. Where they conflict with this product's requirements, the deviation register in the Security & Data Protection section applies.
+Detailed requirements for security, layering and coding are in `docs/requirements/security.architecture.requirements.instructions.md`, `docs/requirements/layer.architecture.requirements.instructions.md`, `docs/requirements/technical.requirements.instructions.md` and `docs/instructions/coding.instructions.md`. Where they conflict with this product's requirements, the deviation register in the Security & Data Protection section applies.
 
 ### Architecture Stack
 
@@ -513,6 +513,8 @@ Epic E-12. The product ships with an emulated JNAP router and a layered test sui
 - REQ-QLT-07 (Must): Versions follow Semantic Versioning, the `manifest.json` version equals the release tag, commits follow Conventional Commits and the changelog follows Keep a Changelog [ST-32, HA-8].
 - REQ-QLT-08 (Must): The repository meets every Marketplace listing rule: public GitHub repository with description, topics and a README with images, `hacs.json` at the root, `custom_components/ha_linksys_routers/`, `brand/icon.png`, `translations/en.json`, `issue_tracker`, a GitHub release, and both the hassfest and HACS action passing [HA-8, HA-10, HA-11, HA-13].
 - REQ-QLT-09 (Must): `quality_scale.yaml` marks every rule done, todo or exempt with a reason, and the Bronze and Silver rules are all done by version 1.0.0 [HA-16].
+
+> Decision D-20 (2026-12-31): The project has one maintainer, so an approving review from someone other than the author cannot be obtained. The owner decided that a pull request needs no second approval. The maintainer reviews the complete diff against the checklist of the coding instructions, and branch protection on `main` requires the jobs `Lint, types and tests`, `hassfest` and `HACS / Marketplace validation`, applies to administrators and blocks force pushes and deletion. Secret scanning with push protection is on. Accepted risk: a defect the maintainer overlooks is caught only by the automated checks. The approval rule of CI-056 returns as soon as a second maintainer joins.
 
 ###### Business Outcome Hypothesis
 
@@ -988,7 +990,7 @@ Workspace and tool evidence:
 
 | ID   | Title                                                                                | Publisher                                 | Year | URL or path                                                            |
 | ---- | ------------------------------------------------------------------------------------ | ----------------------------------------- | ---- | ---------------------------------------------------------------------- |
-| WS-1 | Technical Requirements, Home Assistant Custom Integration                            | Project workspace                         | 2026 | `docs/requirements/technical.requirements.instructions.md.md`          |
+| WS-1 | Technical Requirements, Home Assistant Custom Integration                            | Project workspace                         | 2026 | `docs/requirements/technical.requirements.instructions.md`          |
 | WS-2 | Security Architecture Requirements                                                   | Project workspace                         | 2026 | `docs/requirements/security.architecture.requirements.instructions.md` |
 | WS-3 | Layer Architecture Requirements                                                      | Project workspace                         | 2026 | `docs/requirements/layer.architecture.requirements.instructions.md`    |
 | WS-4 | Coding Instructions                                                                  | Project workspace                         | 2026 | `docs/instructions/coding.instructions.md`                             |

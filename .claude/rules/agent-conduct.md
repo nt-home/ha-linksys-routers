@@ -29,13 +29,13 @@ The keywords MUST, MUST NOT, SHOULD and MAY follow BCP 14 (RFC 2119 and RFC 8174
 
 ## Enforcement
 
-- Push, tag and release commands MUST be blocked by permission deny rules for git push, git tag and gh release, and this file only explains the intent.
-- Reading key stores and environment files MUST be blocked by permission deny rules for Read on \*.key and .env paths, and this file only explains the intent.
+- Push, tag and release commands MUST need a confirmation through the permission ask rules for git push, git tag and gh release in .claude/settings.json, and this file only explains the intent.
+- Reading key stores and environment files MUST be blocked by permission deny rules for Read on \*.key and .env paths in .claude/settings.json, and this file only explains the intent.
 
 ## Sources
 
 - coding.instructions.md
-- CLAUDE.md
+- AGENTS.md
 - OWASP Top 10 for LLM Applications 2025
 - technical.implementation.instructions.md
 - Claude Code memory documentation
